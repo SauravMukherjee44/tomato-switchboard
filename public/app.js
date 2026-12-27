@@ -160,7 +160,7 @@ function models() {
         n = sample
           ? [63, 37][i]
           : Math.round((count / Math.max(1, recent.length)) * 100)
-      return `<div class="row"><div class="between"><div class="line"><span class="model ${i ? 'blue' : ''}">${icon(i ? 'sparkle' : 'aperture')}</span>${info(i ? 'Google Gemini' : 'OpenAI', esc(model))}</div>${tag(sample ? ['384 ms', '512 ms'][i] : until > Date.now() ? 'Circuit open' : latency ? latency + ' ms' : 'Idle', until > Date.now() && !sample ? 'bad' : sample || latency ? 'good' : '')}</div><div class="track"><i style="width:${n}%;background:${i ? '#7164df' : '#e83b50'}"></i></div><div class="between small muted"><span>${sample ? ['8,101', '4,759'][i] : count} requests</span><b>${n}%</b></div></div>`
+      return `<div class="row"><div class="between"><div class="line"><span class="model ${i ? 'blue' : ''}">${icon(i ? 'sparkle' : 'aperture')}</span>${info(i ? 'Google Gemini' : 'Groq', esc(model))}</div>${tag(sample ? ['384 ms', '512 ms'][i] : until > Date.now() ? 'Circuit open' : latency ? latency + ' ms' : 'Idle', until > Date.now() && !sample ? 'bad' : sample || latency ? 'good' : '')}</div><div class="track"><i style="width:${n}%;background:${i ? '#7164df' : '#e83b50'}"></i></div><div class="between small muted"><span>${sample ? ['8,101', '4,759'][i] : count} requests</span><b>${n}%</b></div></div>`
     })
     .join('')}</article>`
 }
@@ -210,7 +210,7 @@ function incident() {
  <div class="soft between"><div class="line"><span class="ico">${icon('utensils')}</span>${info('Biryani House', 'Paneer biryani × 1')}</div><strong>₹349</strong></div>
  <label>Order<select id="order"><option>T-1042</option><option ${run?.order === 'T-1043' ? 'selected' : ''}>T-1043</option></select></label><div class="chat" lang="hi">ऑर्डर <span id="oid">${run?.order || 'T-1042'}</span> नहीं मिला। मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।</div>
  <small class="muted">T-1042 is eligible. T-1043 was already refunded. The phone number is a synthetic test input.</small>
- <div class="grid half" style="margin:0"><label>Primary provider<select id="primary"><option value="openai">OpenAI</option><option value="gemini" ${run?.primary === 'gemini' ? 'selected' : ''}>Gemini</option></select></label><label>Failure scenario<select id="fault">${[
+ <div class="grid half" style="margin:0"><label>Primary provider<select id="primary"><option value="gemini">Gemini</option><option value="groq" ${run?.primary === 'groq' ? 'selected' : ''}>Groq</option></select></label><label>Failure scenario<select id="fault">${[
    ['outage', 'Provider outage'],
    ['lost', 'Lose confirmation'],
    ['none', 'No fault'],
@@ -249,7 +249,7 @@ function incident() {
  }</div></div>${replayCard()}`
 }
 function play() {
-  return `<div class="grid half"><div class="card stack"><h2>Send a request</h2><label>Model<select id="model"><option value="auto">Auto · ${c.policy}</option><option>openai</option><option>gemini</option></select></label><label>Force failure<select id="chaos"><option value="">None</option><option>openai</option><option>gemini</option></select></label><label>Message<textarea id="message">${esc(answer?.msg || 'How long do refunds take?')}</textarea></label><div class="line wrap">${btn('Paraphrase', 'paraphrase', 'repeat-2')}${btn('Hindi PII', 'hindi', 'languages')}</div>${btn('Send request', 'send', 'send', 'primary')}</div><div class="card"><h2>Response</h2>${answer ? `<p class="soft section break">${esc(answer.result.choices[0].message.content)}</p><div class="timeline">${step('route', answer.trace.provider, answer.trace.ms + ' ms · ' + answer.trace.tokens + ' tokens · ' + money(answer.trace.cost))}${step('shield', 'Masked fields', answer.trace.redactions.join(', ') || 'None')}${step('database', 'Cache · ' + answer.trace.cache, answer.trace.similarity ? 'Similarity ' + answer.trace.similarity.toFixed(3) : 'Threshold ' + c.threshold)}</div>${btn('View trace', 'answer', 'activity', 'wide section')}` : empty('messages-square', 'Awaiting request', 'Try a policy question and then its paraphrase.')}</div></div>`
+  return `<div class="grid half"><div class="card stack"><h2>Send a request</h2><label>Model<select id="model"><option value="auto">Auto · ${c.policy}</option><option>groq</option><option>gemini</option></select></label><label>Force failure<select id="chaos"><option value="">None</option><option>groq</option><option>gemini</option></select></label><label>Message<textarea id="message">${esc(answer?.msg || 'How long do refunds take?')}</textarea></label><div class="line wrap">${btn('Paraphrase', 'paraphrase', 'repeat-2')}${btn('Hindi PII', 'hindi', 'languages')}</div>${btn('Send request', 'send', 'send', 'primary')}</div><div class="card"><h2>Response</h2>${answer ? `<p class="soft section break">${esc(answer.result.choices[0].message.content)}</p><div class="timeline">${step('route', answer.trace.provider, answer.trace.ms + ' ms · ' + answer.trace.tokens + ' tokens · ' + money(answer.trace.cost))}${step('shield', 'Masked fields', answer.trace.redactions.join(', ') || 'None')}${step('database', 'Cache · ' + answer.trace.cache, answer.trace.similarity ? 'Similarity ' + answer.trace.similarity.toFixed(3) : 'Threshold ' + c.threshold)}</div>${btn('View trace', 'answer', 'activity', 'wide section')}` : empty('messages-square', 'Awaiting request', 'Try a policy question and then its paraphrase.')}</div></div>`
 }
 function prompts() {
   return `<div class="card stack"><div class="between wrap"><h2>refund_resolution</h2>${btn(state.progress === null ? 'Run 64 cases' : state.progress + ' / 64 complete', 'eval', 'play', 'primary')}</div><p>Compare both versions on two providers using 16 synthetic order cases per combination. Each run tests the proposed decision and reason. No payments are made.</p><div class="grid half">${state.prompts.map((p) => `<div class="soft stack"><div class="between"><h3>Version ${p.version}</h3>${c.active === p.version ? tag('Active', 'good') : btn('Promote', 'promote:' + p.version, 'arrow-up')}</div><p class="break">${esc(p.content)}</p></div>`).join('')}</div></div>
@@ -388,7 +388,7 @@ async function act(a) {
       `<p>Generate a sandbox key in Teams & keys. Use the same endpoint for plain text, streaming and tools.</p><pre>curl ${esc(location.origin)}/v1/chat/completions \\
  -H "Authorization: Bearer $TOMATO_KEY" \\
  -H "Content-Type: application/json" \\
- -H "X-Tomato-Chaos: fail-provider=openai" \\
+ -H "X-Tomato-Chaos: fail-provider=groq" \\
  -d '{"model":"auto","stream":true,"messages":[{"role":"user","content":"Hi"}]}'</pre><p>Read-only MCP endpoint · /mcp<br>Use the current sandbox cookie for team reports.</p>`,
     )
   if (k === 'new')

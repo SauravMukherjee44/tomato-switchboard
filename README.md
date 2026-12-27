@@ -18,7 +18,12 @@ Open [the local console](http://127.0.0.1:4317). No test login is required. A co
 
 ## Provider configuration
 
-The default MODE=simulation uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set OPENAI_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. The external providers have not been exercised with real accounts.
+The competition requires an OpenAI-compatible **interface** and two independent generation providers. Gemini and Groq have separate credentials, hosts and failure injection names. The model identifier `openai/gpt-oss-20b` belongs to the Groq catalog. Only Groq authenticates calls to that endpoint. A subscription with OpenAI is unnecessary. Gemini uses `gemini-3.5-flash-lite`. Verify that both accounts can stream and use tools before counting M1.
+
+Provider references · [Gemini](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) · [Groq](https://console.groq.com/docs/model/openai/gpt-oss-20b) · [Groq console](https://console.groq.com/keys)
+
+
+The default MODE=simulation uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set GROQ_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. The external providers have not been exercised with real accounts.
 
 ## Contract
 
@@ -30,11 +35,11 @@ curl -s "$BASE/api/eval/providers"
 KEY=$(curl -s -X POST "$BASE/api/eval/team" -H 'Content-Type: application/json' \
   -d '{"rpm":10,"budget_inr":5,"blocked_topics":["gambling"]}' | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).api_key')
 curl -N "$BASE/v1/chat/completions" -H "Authorization: Bearer $KEY" \
-  -H 'Content-Type: application/json' -H 'X-Tomato-Chaos: fail-provider=openai' \
+  -H 'Content-Type: application/json' -H 'X-Tomato-Chaos: fail-provider=groq' \
   -d '{"model":"auto","messages":[{"role":"user","content":"How long do refunds take?"}],"stream":true}'
 ```
 
-Supported provider IDs are openai and gemini. Unknown model identifiers go through the team policy. The API covers a subset of Chat Completions, including tools and SSE. MCP uses POST /mcp with Streamable HTTP. The top_spending_team tool scopes yesterday's IST spend to the sandbox cookie. A client without that cookie sees a new sandbox.
+Supported provider IDs are groq and gemini. Unknown model identifiers go through the team policy. The API covers a subset of Chat Completions, including tools and SSE. MCP uses POST /mcp with Streamable HTTP. The top_spending_team tool scopes yesterday's IST spend to the sandbox cookie. A client without that cookie sees a new sandbox.
 
 ## Verification and status
 
@@ -60,3 +65,7 @@ The Dockerfile is an untested packaging option. Docker was unavailable locally. 
 Codex assisted with competition analysis, product design, the original courier SVG, implementation, synthetic data, tests, troubleshooting and documentation. Checks included automated assertions, a clean install, API and browser walkthroughs and local measurement. The entrant must review the source, verify provider access and explain the decisions personally. No personal authorship declaration has been made.
 
 See [architecture and limitations](ARCHITECTURE.md) and [the interface plan](UI-PLAN.md).
+
+## Verify each account independently
+
+Run `npm run check:providers -- gemini` or `npm run check:providers -- groq` to test just one account while the web app stays in simulation. Each check makes two potentially billable synthetic requests. It checks ordinary chat, streamed function name and arguments, tool ID and token usage. It never prints credentials or provider response bodies. After both accounts pass, switch to live mode and rerun the incident in both directions. The account check alone does not prove end-to-end failover.

@@ -25,7 +25,7 @@
 
 ## Judge walkthrough
 
-Start in the incident lab. Choose T-1042, OpenAI and Provider outage. Run it, open the attempts, then retry twice. Show a single payment. Switch to T-1043 and explain that the order was already refunded. Run the paired comparison. Reset T-1042 and choose Lose confirmation. Check the receipt, then retry. Finish in Traces and open the request with the fallback. Demonstrate an FAQ hit and switch teams to show isolation.
+Start in the incident lab. Choose T-1042, Gemini and Provider outage. Run it, open the attempts, then retry twice. Show a single payment. Switch to T-1043 and explain that the order was already refunded. Run the paired comparison. Reset T-1042 and choose Lose confirmation. Check the receipt, then retry. Finish in Traces and open the request with the fallback. Demonstrate an FAQ hit and switch teams to show isolation.
 
 ## Production review still required
 

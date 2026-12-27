@@ -8,7 +8,7 @@ Browser console ── /ui ── control routes ── refund tools ── SQLi
                               ├─ eval jobs ───┤
                               │               ▼
 SDK ── /v1/chat/completions ─────────── gateway ─── adapters ── simulator
-Evaluator ── /api/eval ── team keys          │             └─ OpenAI / Gemini
+Evaluator ── /api/eval ── team keys          │             └─ Groq / Gemini
                                             ├─ FAQ embedding + SQLite vectors
                                             ├─ token and cost accounting
                                             └─ bounded queue → worker → trace rows

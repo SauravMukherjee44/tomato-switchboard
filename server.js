@@ -18,7 +18,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 const app = express()
 if (live && names.some((p) => !providers[p].key))
-  throw Error('Live mode needs both OPENAI_API_KEY and GEMINI_API_KEY')
+  throw Error('Live mode needs both GROQ_API_KEY and GEMINI_API_KEY')
 app.use((req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',
@@ -204,7 +204,7 @@ app.post('/ui/incident', async (req, res) =>
 )
 app.post('/ui/replay', async (req, res) =>
   res.json(
-    await replay(req.t, req.body.primary === 'gemini' ? 'gemini' : 'openai'),
+    await replay(req.t, req.body.primary === 'gemini' ? 'gemini' : 'groq'),
   ),
 )
 app.post('/ui/reset', (req, res) => {

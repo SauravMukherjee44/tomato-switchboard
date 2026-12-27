@@ -34,22 +34,22 @@ const chat = (k, s = 'Hi', extra = {}, chaos = '') =>
 test('provider discovery, bearer auth, unknown model and both chaos directions', async () => {
   assert.deepEqual(
     (await (await request('/api/eval/providers')).json()).providers,
-    ['openai', 'gemini'],
+    ['groq', 'gemini'],
   )
   assert.equal((await chat('fake')).status, 401)
   const key = await team()
   assert.equal((await chat(key, 'Hi', { model: 'tomato-unknown' })).status, 200)
-  for (const p of ['openai', 'gemini']) {
+  for (const p of ['groq', 'gemini']) {
     const r = await chat(key, 'Hello', { model: p }, p)
     assert.equal(r.status, 200)
     assert.equal(
       r.headers.get('x-tomato-provider'),
-      p === 'openai' ? 'gemini' : 'openai',
+      p === 'groq' ? 'gemini' : 'groq',
     )
   }
 })
 test('SSE chunks, tool call IDs and usage', async () => {
-  for (const model of ['openai', 'gemini']) {
+  for (const model of ['groq', 'gemini']) {
     const r = await chat(await team(), 'Refund T-1042', {
       model,
       stream: true,
@@ -98,18 +98,18 @@ test('redaction covers phone, Aadhaar, PAN, email in mixed script', () => {
 })
 test('circuit opens, skips primary then closes after probe', async () => {
   const k = await team()
-  for (let i = 0; i < 3; i++) circuit('openai', false)
-  assert.ok(health.openai.until > Date.now())
+  for (let i = 0; i < 3; i++) circuit('groq', false)
+  assert.ok(health.groq.until > Date.now())
   assert.equal(
-    (await chat(k, 'Hi', { model: 'openai' })).headers.get('x-tomato-provider'),
+    (await chat(k, 'Hi', { model: 'groq' })).headers.get('x-tomato-provider'),
     'gemini',
   )
-  health.openai.until = 1
+  health.groq.until = 1
   assert.equal(
-    (await chat(k, 'Hi', { model: 'openai' })).headers.get('x-tomato-provider'),
-    'openai',
+    (await chat(k, 'Hi', { model: 'groq' })).headers.get('x-tomato-provider'),
+    'groq',
   )
-  assert.equal(health.openai.failures, 0)
+  assert.equal(health.groq.failures, 0)
 })
 test('semantic FAQ hit, other tenant miss, personal requests bypass', async () => {
   const k = await team(),
@@ -144,7 +144,7 @@ test('concurrent refund, confirmation loss and retries leave a unique payment', 
     (
       await request(
         '/ui/incident',
-        { primary: 'openai', order: 'T-1042', fault },
+        { primary: 'groq', order: 'T-1042', fault },
         h,
       )
     ).json()
