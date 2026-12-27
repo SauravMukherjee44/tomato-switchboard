@@ -108,3 +108,32 @@ test('refund handoff sends verified facts without replaying foreign tool metadat
   )
   assert.equal(result.receipt.amount, 34900)
 })
+test('provider tool replies end with the OpenAI tool finish reason in JSON and SSE', async (ctx) => {
+  const { send } = await import('../lib/providers.js')
+  const calls = [
+    {
+      id: 'call_123',
+      type: 'function',
+      function: { name: 'lookup_order', arguments: '{}' },
+    },
+  ]
+  const event = (choices) => 'data: ' + JSON.stringify({ choices }) + '\n\n'
+  ctx.mock.method(globalThis, 'fetch', async (_, opts) =>
+    JSON.parse(opts.body).stream
+      ? new Response(
+          event([{ index: 0, delta: { tool_calls: calls } }]) +
+            event([{ index: 0, delta: {}, finish_reason: 'stop' }]) +
+            'data: [DONE]\n\n',
+        )
+      : Response.json({
+          choices: [{ message: { tool_calls: calls }, finish_reason: 'stop' }],
+        }),
+  )
+  const frames = []
+  await send('gemini', request, (frame) => frames.push(frame))
+  assert.equal(frames.at(-1).choices[0].finish_reason, 'tool_calls')
+  assert.equal(
+    (await send('gemini', request)).choices[0].finish_reason,
+    'tool_calls',
+  )
+})

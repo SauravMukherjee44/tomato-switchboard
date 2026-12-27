@@ -42,3 +42,57 @@ The app runs a single Node HTTP process plus a trace worker. Control routes, the
 **What breaks at 10×.** Measure upstream throttles, queue age, SQLite lock waits, local inference saturation and event-loop delay. A second replica would currently split budgets in flight, key RPM and circuit state. Before scaling, separate the control, gateway, agent, evaluation and trace services. Use shared PostgreSQL transactions for usage, payment and prompt releases, pgvector for indexed retrieval, Redis for distributed admission and a durable stream for trace events. Add workload isolation and reconciliation for missing usage. Duplicated or lost provider responses require idempotency beyond a local ledger.
 
 **Limits.** Current pricing uses configurable examples. Missing token usage uses a conservative estimate. Failed upstream attempts may have unknown charges. Float costs and process-local reservations are prototype choices. Average observed response latency informs fastest routing. Quality uses the last applicable evaluation counts. Promotion remains manual. Shadow requests use the alternate model and compare timing and cost. A/B assignment is deterministic per team. Review service boundaries, provisioned budgets and test data before any external deployment.
+
+## Live incident and support
+
+```mermaid
+sequenceDiagram
+  participant C as Incident lab
+  participant A as Reference agent
+  participant G as Gateway
+  participant P as Gemini
+  participant Q as Groq
+  participant L as Mock ledger
+  C->>A: Stream order T-1042 with injected outage
+  A->>G: Request lookup_order
+  G->>P: Masked messages and tool definition
+  P-->>A: Order ID via gateway
+  A->>L: Check previous payment
+  A-->>C: NDJSON order and policy events
+  alt No previous payment
+    A->>G: Verified facts and refund tool
+    G-->>C: Log injected failure of primary
+    G->>Q: Request issue_mock_refund
+    Q-->>A: Tool arguments via gateway
+    A->>L: INSERT OR IGNORE 34900 paise
+  else Order already refunded
+    A-->>C: Report duplicate prevented
+  end
+  A-->>C: Final result and request trace IDs
+```
+
+The app renders event records from the server rather than deriving them from animation timers. The UI stream is newline-delimited JSON, separate from the public SSE interface. A team-scoped order lookup supplies the support assistant with the current mock payment state. The support assistant has no refund tool. Only the reference agent can invoke the mock refund path.
+
+**Voice.** The incident button starts audio playback and sends short status summaries without payment credentials. The browser must obtain mic permission before sending user audio. A local WebSocket proxy or a short-lived, single-use constrained token on HTTPS connects to Gemini Live. Input is 16 kHz PCM, playback is 24 kHz PCM. The microphone has a 30-second cutoff. The voice guide has no tools. Its replies are explanations and the database is authoritative.
+
+**Images.** A separate gateway request converts a visual style prompt into numeric hues, density, theme and a whitelisted motif. The browser draws the PNG using Canvas, the local courier illustration and the aggregate run data. Generated text never enters executable markup. Light and dark exports also work offline once assets load.
+
+## Netlify deployment
+
+```text
+Browser ── static files ─── Netlify CDN
+   │
+   ├─ UI and API ─── gateway function ─── shared Express routes on loopback
+   │                      │                  ├─ Node SQLite in memory
+   │                      │                  ├─ Gemini embedding adapter
+   │                      │                  └─ generation adapters
+   │                      ├─ private Blobs store · conditional writes
+   │                      └─ one-use ticket → background evaluation → report
+   └─ ephemeral token ─── Gemini Live WebSocket
+```
+
+The stage script swaps the database and embedding modules, resolves the fixture path and removes the standalone listener. Each invocation restores a workspace into Node SQLite. UI sessions use an HttpOnly cookie. An index maps a hash of the bearer key to the isolated workspace, then the team table validates the active hash. Key rotation invalidates the previous hash at that second check. The store also holds a request window for each team key and separate abuse throttles. The hosted runtime retains at most 120 cached items per workspace.
+
+Writers take an expiring lease with a conditional blob write. The matching version is required to commit. Reads may see the last committed state during a run. The function drains pending trace inserts and shadow requests before saving. Streamed events can arrive before durable persistence, so an interrupted run needs a ledger check. A busy workspace can return 429. A lease can outlive an interrupted function. This intentionally trades parallel throughput for simpler isolation. The hosted path does not provide the single-process benchmark's concurrency.
+
+Evaluations are paced and use a ticket claimed once. The background worker snapshots state, executes the four groups, publishes progress and merges only new traces, usage deltas and the report under a fresh lease. Concurrent interactive traffic may consume a budget before this merge. The background worker and web processes do not share exact in-flight quota or breaker state. A production replacement should reserve evaluation capacity atomically before scheduling jobs and persist progress with retryable job IDs.

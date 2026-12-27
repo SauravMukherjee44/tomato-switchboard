@@ -1,6 +1,22 @@
 # Tomato Switchboard
 
-An executable local prototype for India AI Open, AI Engineer · Scale. A Hindi support request, a provider outage and two retries let the reviewer inspect one mock ₹349 payment. The simulator needs no provider keys.
+**[Live console](https://tomato-switchboard.netlify.app/) · [Start the ₹349 incident](https://tomato-switchboard.netlify.app/#incident) · [Architecture](ARCHITECTURE.md) · [Verification](#verification-and-status)**
+
+A customer asks for a refund in Hindi. One model looks up the order, then its provider goes down. Can another provider finish the refund safely when the customer retries twice?
+
+Switchboard is an OpenAI-compatible gateway for the teams in the India AI Open **AI Engineer · Scale** brief. The incident lab makes its decisions visible. It combines independent Gemini and Groq accounts with a synthetic order ledger. **No real money moves.** All browser sessions start as guest sandboxes. No login or API key is needed to try the public app.
+
+<img src="public/incident-poster.jpg" width="580" alt="Two providers. One outage. One refund. Tomato Switchboard campaign poster">
+
+## Try it in two minutes
+
+1. In [Incident lab](https://tomato-switchboard.netlify.app/#incident), choose T-1042, Gemini and Provider outage. Reset if this workspace has already paid the order. Click **Run incident**. The terminal shows policy checks, tool calls, injected failure, fallback and ledger events as they arrive.
+2. Gemini Live narrates by default. **Voice off** silences it. Ask by typing, or choose **Ask Gemini** to enable your microphone and ask “Which provider took over?” Use **Stop mic** to end capture. Try **हिंदी** in the separate support chat to check the order. The chat cannot issue payments.
+3. Select **Retry twice**. Inspect the ledger, open **Inspect trace**, then run the comparison for independent normal and outage scenarios. Try the lost confirmation scenario after resetting T-1042.
+4. In **Poster**, download a PNG or describe a style like “Indigo night with gold stars”. The gateway generates a constrained art direction and Canvas draws the illustration with the run's fixed totals. No chat history or keys go into the poster.
+5. In [Playground](https://tomato-switchboard.netlify.app/#play), send the default FAQ, choose **Paraphrase**, then send again. Inspect similarity and the trace. In [Prompt lab](https://tomato-switchboard.netlify.app/#prompts), compare the two versions, run the full evaluation, review changed cases and promote or roll back. Live evaluation takes several minutes and uses provider quota.
+
+Use synthetic inputs. Support messages go through gateway redaction. **Voice is a separate channel**. Typed voice questions and microphone audio are processed by Google and can contain unmasked text. The app does not store recordings. Device speech may narrate a run when Gemini Live is unavailable. Microphone access needs HTTPS or localhost and explicit browser permission.
 
 ## Run locally
 
@@ -18,12 +34,11 @@ Open [the local console](http://127.0.0.1:4317). No test login is required. A co
 
 ## Provider configuration
 
-The competition requires an OpenAI-compatible **interface** and two independent generation providers. Gemini and Groq have separate credentials, hosts and failure injection names. The model identifier `openai/gpt-oss-20b` belongs to the Groq catalog. Only Groq authenticates calls to that endpoint. A subscription with OpenAI is unnecessary. Gemini uses `gemini-3.5-flash-lite`. Verify that both accounts can stream and use tools before counting M1.
+The competition requires an OpenAI-compatible **interface** and two independent generation providers. Gemini and Groq have separate credentials, hosts and failure injection names. The model identifier `openai/gpt-oss-20b` belongs to the Groq catalog. Only Groq authenticates calls to that endpoint. The app does not require an OpenAI key. Gemini uses `gemini-3.5-flash-lite`. Gemini Live uses a separate voice model configurable with `GEMINI_LIVE_MODEL`.
 
 Provider references · [Gemini](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) · [Groq](https://console.groq.com/docs/model/openai/gpt-oss-20b) · [Groq console](https://console.groq.com/keys)
 
-
-The default MODE=simulation uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set GROQ_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. Groq and Gemini both passed live chat, streamed tool and usage checks. On 27 December 2026, each provider took over successfully after an injected primary failure in a local live-mode test. The example configuration starts in simulation. Set DB_PATH=data/tomato-live.sqlite when changing to live mode to isolate real traffic.
+The default MODE=simulation uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set GROQ_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit, scoped to one workspace on the hosted demo. Estimates cover gateway text requests and exclude embedding and voice usage. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. Groq and Gemini both passed live chat, streamed tool and usage checks. On 27 December 2026, each provider took over successfully after an injected primary failure in a local live-mode test. The example configuration starts in simulation. Set DB_PATH=data/tomato-live.sqlite when changing to live mode to isolate real traffic.
 
 ## Contract
 
@@ -43,33 +58,50 @@ Supported provider IDs are groq and gemini. Unknown model identifiers go through
 
 ## Verification and status
 
-| Area | Local result | Remaining check |
+| Area | Implemented | Scope and caveats |
 |---|---|---|
-| API and routing | Both chaos directions, unknown model, auth, streamed tools, mock upstream failures and circuit recovery tested | Mid-stream network faults and SDK interoperability |
-| Controls | RPM, token and ₹ limits, topic blocking, mixed-script PII and JSON repair tested | Reconcile disconnects, calibrate prices, comprehensive leak review |
-| Semantic cache | Local 384-dimensional MiniLM embeddings, threshold, TTL, tenant isolation, paraphrase hit and personal bypass | Tune on more labeled negative pairs and measure false hits |
-| Prompts | Two seeded versions, locale variable, active alias, 16 cases × 2 models × 2 versions | Simulator results test the pipeline only. Add release gates and complete live evaluation runs. |
-| Traces and agent | Asynchronous worker, timeline, dashboard, unique SQLite ledger, paired replay and concurrent retries | Multi-service deployment, durable queue and further tool edge cases |
-| Extras | Team settings, shadow comparison, team-level A/B metrics, MCP reporting, Hindi digit masking | Independent MCP client session, experimental traffic and deployed benchmark |
+| M1 · Gateway | Chat completions, streamed text and tools, bearer auth, evaluation hooks, usage, OpenAI client | Chat Completions subset. No Responses API. |
+| M2 · Routing | Auto, explicit primary, cost, latency, quality, injected outages, backoff, circuit breaker | Fastest uses smoothed request time. Quality uses the active version's last evaluation. Ties follow provider order. Circuit state is instance-local. |
+| M3 · Limits | Rolling per-key RPM, team tokens and ₹ reservations with 429 errors | Usage depends on upstream reporting. Background evaluations reconcile at completion. |
+| M4 · Cache | Threshold, TTL, team isolation and embeddings for public refund FAQs | MiniLM locally and Gemini Embedding 2 on the host. Personal, streaming, tool and ambiguous requests bypass. |
+| M5 · Policies | Phone, email, Aadhaar and PAN masking, Hindi digits, topic rejection, schema validation and one repair | Pattern matching has blind spots. Original audio is outside the text pipeline. |
+| M6 · Prompts | Two immutable seeded versions, locale substitution, version differences, promotion and rollback, 16 fixtures × 2 versions × 2 providers | Report scores decision and reason together. Humans approve promotion. No automatic quality gate. |
+| M7 · Operations | Drill-down traces, metrics, latency, usage, spend, error and cache statistics | Sample day is illustrative. My traffic uses recorded operations. Hosted storage retains 500 recent traces per workspace. |
+| M8 · Reference agent | Two forced model tool calls, verified order facts, mock payment ledger and duplicate protection | Same gateway module with workspace team identity. No real bank or delivery integration. |
+| Extras | Team settings, shadow traces, team A/B assignment, scoped MCP tool, two-way voice, incident poster generator | Shadow completion delays hosted persistence. A/B assignment applies to the reference agent. |
 
-**Test record.** A clean install passed the initial 13 automated tests. The local suite now passes 14 tests including the cross-provider handoff regression. Adapter tests replace outbound HTTP with deterministic responses. Chrome checks covered the seven screens at 375px, a 390px overview and desktop layouts. The initial sample metrics do not describe observed traffic.
+**Automated checks.** 17 local tests passed including streamed incident events, support without payments, provider handoff, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
 
-**Local benchmark.** Run `npm run benchmark`. A warm-up wave preceded five measured waves of 50 SSE streams. A local run completed 250 requests with 50 overlapping streams. Server-side p95 elapsed time was 284.37 ms. Subtracting each simulated adapter interval from that request's elapsed time gave p95 0.335 ms outside the adapter. The interval includes the simulator's synchronous chunk callbacks. Timing starts at the Express benchmark middleware and ends before the final frame. This excludes network delivery, uses an in-memory database, and does not establish the hosted p95 target. Benchmark-only instrumentation is disabled during normal service.
+**Deployed checks.** Browser and API checks exercised both outage directions with completed SSE, rejected topics, zero budget, a paraphrased FAQ hit, streamed logs, one mock payment after retries, support messages and Gemini Live. Chrome supplied a prerecorded question to its test microphone. Gemini identified the fallback provider by voice. The physical microphone was not part of that test.
 
-## Deployment boundary
+**First live evaluation, 27 December 2026.** The hosted worker returned all 64 case records. Gemini scored 12/16 on v1 and 13/16 on v2, with no service errors. Groq scored 4/16 and 1/16, with 6 and 10 HTTP 503 failures respectively. Those cells cannot establish comparative model quality. To reduce bursts, the release spaces Groq calls by 5.7 seconds and Gemini calls by 6.1 seconds in addition to inference time. Recheck provider quota before running this workload. A quota failure is counted as an error and never substituted with a simulated answer.
 
-The Dockerfile is an untested packaging option. Docker was unavailable locally. Mount persistent storage for the database and warm the model before tests. Keep this private until adding abuse controls, sandbox expiration, request and schema complexity limits, production identity and log review. The evaluation hooks mint usable keys. Never publish provider credentials. An always-on public deployment, fresh public repository and submission remain outstanding.
+**Local benchmark.** Run `npm run benchmark`. A warm-up wave preceded five measured waves of 50 SSE streams. A local run completed 250 requests with 50 overlapping streams. Server-side p95 elapsed time was 284.90 ms. Subtracting each simulated adapter interval from that request's elapsed time gave p95 0.326 ms outside the adapter. The interval includes the simulator's synchronous chunk callbacks. Timing starts at the Express benchmark middleware and ends before the final frame. This excludes network delivery, uses an in-memory database, and does not establish the hosted p95 target. Benchmark-only instrumentation is disabled during normal service.
+
+## Deployment and recovery
+
+The public demo uses a manual Netlify deployment. Use Node 22, install dependencies, and set `MODE=live`, `EVAL_HOOKS_ENABLED=true`, both provider keys and the optional model and pricing overrides in production function settings. Keep credentials outside the source tree and build output. From a linked site with the Netlify CLI, run the following.
+
+```sh
+node scripts/stage.js
+netlify deploy --prod --no-build --dir .stage/web --functions .stage/functions
+```
+
+The staging script selects public assets, server modules and runtime adapters. Netlify Blobs holds private workspace snapshots. A background function runs the evaluation. The CLI deployment is independent of pushes to GitHub. Check `/healthz`, `/api/eval/providers` and a fresh incident after deploying. Health checks verify configuration, they do not call providers. On failure inspect the trace, check host and provider quotas and restore the previous deploy if needed. Check the ledger before retrying. Reset clears the mock payment for the selected team. Rotate a team key from Teams & keys. Replace upstream secrets in the host settings and redeploy if a provider credential is revoked.
+
+This public guest demo mints usable sandbox keys and depends on host and provider quotas. Per-workspace limits and IP throttles for voice, evaluation and key creation do not replace a provider-side spend cap. No enterprise identity, formal SLA or externally audited data retention. For scaling limits, persistence semantics and remaining work see [architecture](ARCHITECTURE.md). The Dockerfile is a local packaging option and has not been verified here.
 
 ## AI usage log
 
-Codex assisted with competition analysis, product design, the original courier SVG, implementation, synthetic data, tests, troubleshooting and documentation. Checks included automated assertions, a clean install, API and browser walkthroughs and local measurement. The entrant must review the source, verify provider access and explain the decisions personally. No personal authorship declaration has been made.
-
-See [architecture and limitations](ARCHITECTURE.md) and [the interface plan](UI-PLAN.md).
+| Work | AI assistance | Checks and human review |
+|---|---|---|
+| Planning and implementation | Codex helped interpret the brief, plan the UX, write source, adapters, tests and synthetic fixtures, debug live runs and prepare deployment and docs. | Automated tests, browser checks and live provider probes. The entrant must independently review and explain the implementation. |
+| Visual assets | Codex created the courier SVG and the PNG compositor. OpenAI image generation created the campaign artwork. | Visual inspection of desktop, phone and downloaded poster. |
+| Runtime | Gemini and Groq handle inference and prompt tests. Gemini Live handles narration and spoken Q&A. The style generator uses a validated palette and motif. | The application owns payment amount and ledger writes. Generated content never authorizes a payment. |
 
 ## Verify each account independently
 
 Run `npm run check:providers -- gemini` or `npm run check:providers -- groq` to test just one account while the web app stays in simulation. Each check makes two potentially billable synthetic requests. It checks ordinary chat, streamed function name and arguments, tool ID and token usage. It never prints credentials or provider response bodies. After both accounts pass, switch to live mode and rerun the incident in both directions. The account check alone does not prove end-to-end failover.
-
 
 ## Local live verification · 27 December 2026
 

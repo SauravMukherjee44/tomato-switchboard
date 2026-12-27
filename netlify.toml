@@ -1,0 +1,10 @@
+[build]
+command = "node scripts/stage.js"
+publish = ".stage/web"
+functions = ".stage/functions"
+[build.environment]
+NODE_VERSION = "22"
+[functions]
+node_bundler = "esbuild"
+included_files = ["refund-evals.json"]
+external_node_modules = ["express","ws","@modelcontextprotocol/sdk","ajv","dotenv"]

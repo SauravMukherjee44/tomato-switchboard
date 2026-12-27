@@ -1,4 +1,7 @@
+import { art } from './lib/art.js'
 import express from 'express'
+import { connectVoice, mintVoice } from './lib/live.js'
+import { support } from './lib/support.js'
 import {
   pipe,
   db,
@@ -24,7 +27,7 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy':
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+      "default-src 'self'; img-src 'self' data:; connect-src 'self' wss://generativelanguage.googleapis.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
   })
   next()
 })
@@ -199,6 +202,38 @@ app.post('/ui/settings', (req, res) => {
   run('update teams set config=? where id=?', JSON.stringify(c), req.t)
   res.json({ ok: true })
 })
+app.post('/ui/voice-token', async (req, res) => res.json(await mintVoice()))
+app.post('/ui/art', async (req, res) => res.json(await art(req.t, req.body)))
+app.post('/ui/support', async (req, res) =>
+  res.json(await support(req.t, req.body)),
+)
+app.post('/ui/incident/stream', async (req, res) => {
+  res.set({
+    'Content-Type': 'application/x-ndjson',
+    'Cache-Control': 'no-store, no-transform',
+    'X-Accel-Buffering': 'no',
+  })
+  res.flushHeaders()
+  const send = (data) => {
+    if (!res.destroyed) res.write(JSON.stringify(data) + '\n')
+  }
+  const log = (type, text) => send({ type, text, time: Date.now() })
+  try {
+    const opts = {
+      order: req.body.order,
+      primary: req.body.primary === 'groq' ? 'groq' : 'gemini',
+      fault: req.body.fault,
+    }
+    const result = await incident(req.t, opts, req.t, log)
+    log('DONE', 'Run complete · ' + result.parent.slice(0, 8))
+    send({ result })
+  } catch (e) {
+    send({
+      error: e.trace?.error || (e.status ? e.message : 'incident_failed'),
+    })
+  }
+  res.end()
+})
 app.post('/ui/incident', async (req, res) =>
   res.json(await incident(req.t, req.body)),
 )
@@ -212,7 +247,9 @@ app.post('/ui/reset', (req, res) => {
   res.json({ ok: true })
 })
 app.post('/ui/eval', (req, res) => {
-  evaluate(req.t).catch(() => console.error('Evaluation failed'))
+  evaluate(req.t, live ? { groq: 5700, gemini: 6100 } : {}).catch(() =>
+    console.error('Evaluation failed'),
+  )
   res.status(202).json({ ok: true })
 })
 app.post('/ui/play', async (req, res) => {
@@ -283,8 +320,10 @@ app.use((e, req, res, next) => {
 })
 export default app
 if (process.argv[1]?.endsWith('/server.js'))
-  app.listen(
-    Number(process.env.PORT || 4317),
-    process.env.HOST || '127.0.0.1',
-    () => console.log('Tomato ready', live ? 'live' : 'simulation'),
+  connectVoice(
+    app.listen(
+      Number(process.env.PORT || 4317),
+      process.env.HOST || '127.0.0.1',
+      () => console.log('Tomato ready', live ? 'live' : 'simulation'),
+    ),
   )

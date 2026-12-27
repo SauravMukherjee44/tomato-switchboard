@@ -212,3 +212,38 @@ test('all four evaluation cells finish with sixteen predictions each', async () 
   }
   assert.fail('eval timeout')
 })
+test('live log stream publishes ordered redacted events and a final receipt', async () => {
+  const s = await request('/ui/state'),
+    h = { cookie: s.headers.get('set-cookie').split(';')[0] }
+  const r = await request(
+    '/ui/incident/stream',
+    { order: 'T-1042', fault: 'outage', primary: 'gemini' },
+    h,
+  )
+  assert.match(r.headers.get('content-type'), /ndjson/)
+  const raw = await r.text()
+  assert.doesNotMatch(raw, /९८७६५|98765/)
+  const lines = raw.trim().split('\n').map(JSON.parse)
+  const seq = lines.map((x) => x.type)
+  assert.ok(seq.indexOf('PRIVACY') < seq.indexOf('DISPATCH'))
+  assert.ok(seq.indexOf('FAULT') > seq.indexOf('ORDER'))
+  assert.equal(lines.at(-1).result.receipt.amount, 34900)
+  assert.equal(lines.at(-1).result.steps.at(-1).provider, 'groq')
+})
+test('support chat checks selected order without creating a new refund', async () => {
+  const s = await request('/ui/state'),
+    h = { cookie: s.headers.get('set-cookie').split(';')[0] }
+  const ask = async (order) =>
+    (
+      await request('/ui/support', { order, message: 'What is the status?' }, h)
+    ).json()
+  assert.equal((await ask('T-1043')).paid, true)
+  assert.equal((await ask('T-1042')).paid, false)
+  assert.equal((await ask('not-mine')).error.code, 400)
+  assert.equal(
+    (await (await request('/ui/state', null, h)).json()).refunds.length,
+    0,
+  )
+  await request('/ui/incident', { order: 'T-1042', primary: 'groq' }, h)
+  assert.equal((await ask('T-1042')).paid, true)
+})

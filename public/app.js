@@ -1,3 +1,5 @@
+import { makePoster } from './poster.js'
+import { bindVoice, disconnect, narrate } from './voice.js'
 const $ = (s) => document.querySelector(s)
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -18,6 +20,7 @@ const pages = {
   teams: ['Teams & keys', 'users'],
   settings: ['Gateway settings', 'sliders-horizontal'],
 }
+let focusChat = false
 let state,
   page,
   team,
@@ -204,56 +207,262 @@ function replayCard() {
   return `<div class="card section"><div class="between wrap"><div><h2>Compare two runs</h2><p class="small">Replay T-1042 with and without a provider failure, then retry both. Each uses a separate mock ledger.</p></div>${btn('Run comparison', 'compare', 'git-compare-arrows')}</div>
  ${comparison ? `<div class="grid half">${comparison.map((r) => `<div class="soft stack"><div class="between"><h3>${r.fault === 'none' ? 'Normal traffic' : 'Provider outage'}</h3>${tag(r.provider || 'Unavailable', r.fallback ? 'warn' : 'good')}</div><div class="between"><strong>₹${r.amount / 100} · ${r.count} payment</strong><span>${r.ms} ms · ${money(r.cost)}</span></div><p class="small">${r.retried ? 'Repeat payment prevented' : 'Check the retry'} · Run ${r.trace.slice(0, 8)}</p></div>`).join('')}</div><div class="section">${tag(pass ? 'Passed · Both runs returned ₹349 exactly once' : 'Check failed · Review the traces', pass ? 'good' : 'bad')}</div>` : ''}</div>`
 }
+let selectedOrder = 'T-1042',
+  primary = 'gemini',
+  fault = 'outage',
+  logs = [],
+  chatHistory = [],
+  talking = false
+function logHtml(x) {
+  return `<div class="logrow ${x.type}"><time>${new Date(x.time).toISOString().slice(11, 23)}</time><b>${esc(x.type)}</b><span>${esc(x.text)}</span></div>`
+}
+function appendLog(data) {
+  logs.push(data)
+  const term = $('#terminal')
+  if (!term) return
+  term.querySelector('.waiting')?.remove()
+  term.insertAdjacentHTML('beforeend', logHtml(data))
+  term.scrollTop = term.scrollHeight
+  const flow = $('#pathSteps')
+  if (flow) {
+    const n = { RUN: 0, PRIVACY: 1, ORDER: 2, FAULT: 3, LEDGER: 4, DONE: 4 }[
+      data.type
+    ]
+    if (n !== undefined)
+      for (const [i, node] of [...flow.children].entries())
+        if (i <= n) node.classList.add('reached')
+    if (data.type === 'FAULT') flow.children[3].classList.add('faulted')
+  }
+}
+function chats() {
+  return chatHistory
+    .map(
+      (m) =>
+        `<div class="bubble ${m.role}">${esc(m.content)}${m.provider ? `<small>${esc(m.provider)} · ${m.ms} ms</small>` : ''}</div>`,
+    )
+    .join('')
+}
+function context() {
+  if (!run)
+    return selectedOrder + ' selected. No incident run in this view yet.'
+  const refund = run.prior
+    ? 'Previously refunded. No additional payment.'
+    : run.lost
+      ? 'The mock refund was recorded but confirmation was lost.'
+      : 'One mock refund of 349 rupees recorded.'
+  return (
+    run.order +
+    '. ' +
+    refund +
+    ' ' +
+    (run.steps.some((t) => t.fallback)
+      ? 'After the simulated ' +
+        (run.primary === 'gemini' ? 'Gemini' : 'Groq') +
+        ' outage, ' +
+        (run.steps.at(-1).provider === 'groq' ? 'Groq' : 'Gemini') +
+        ' took over.'
+      : '') +
+    ' ' +
+    (run.retried ? 'The customer retried twice.' : '')
+  )
+}
 function incident() {
-  const receipt = state.refunds.find((r) => r.orderid === 'T-1042')
-  return `<div class="grid half"><div class="stack"><div class="card stack"><div class="between"><h2>Customer support</h2>${tag('Mock order', 'warn')}</div>
- <div class="soft between"><div class="line"><span class="ico">${icon('utensils')}</span>${info('Biryani House', 'Paneer biryani × 1')}</div><strong>₹349</strong></div>
- <label>Order<select id="order"><option>T-1042</option><option ${run?.order === 'T-1043' ? 'selected' : ''}>T-1043</option></select></label><div class="chat" lang="hi">ऑर्डर <span id="oid">${run?.order || 'T-1042'}</span> नहीं मिला। मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।</div>
- <small class="muted">T-1042 is eligible. T-1043 was already refunded. The phone number is a synthetic test input.</small>
- <div class="grid half" style="margin:0"><label>Primary provider<select id="primary"><option value="gemini">Gemini</option><option value="groq" ${run?.primary === 'groq' ? 'selected' : ''}>Groq</option></select></label><label>Failure scenario<select id="fault">${[
+  const receipt = state.refunds.find((r) => r.orderid === selectedOrder)
+  const prior = selectedOrder === 'T-1043'
+  const paid = prior || !!receipt
+  return `<div class="lab">
+ <div class="card labbar">
+ <div class="line"><span class="ico">${icon('utensils')}</span>${info('Biryani House', 'Paneer biryani · ₹349')}</div>
+ <label>Order<select id="order">${['T-1042', 'T-1043'].map((x) => `<option ${selectedOrder === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+ <label>Primary<select id="primary"><option value="gemini">Gemini</option><option value="groq" ${primary === 'groq' ? 'selected' : ''}>Groq</option></select></label>
+ <label>Failure scenario<select id="fault">${[
    ['outage', 'Provider outage'],
    ['lost', 'Lose confirmation'],
    ['none', 'No fault'],
  ]
    .map(
      ([k, n]) =>
-       `<option value="${k}" ${run?.fault === k ? 'selected' : ''}>${n}</option>`,
+       `<option value="${k}" ${fault === k ? 'selected' : ''}>${n}</option>`,
    )
-   .join('')}</select></label></div>
+   .join('')}</select></label>
  <div class="line wrap">${btn('Run incident', 'execute', 'play', 'primary')}${btn('Retry twice', 'retry', 'rotate-cw')}${btn('Reset', 'reset', 'refresh-ccw', 'ghost')}</div></div>
- <div class="card between"><div><h2>Refund ledger</h2><p class="small">T-1042 · ${receipt ? '1 payment · ' + receipt.receipt.slice(0, 10) : 'No payment yet'}</p></div><h1>${receipt ? '₹349' : '₹0'}</h1></div></div>
- <div class="card"><div class="between"><h2>Request journey</h2>${tag('v' + (run?.version || c.active))}</div>
- ${
-   run
-     ? `<div class="timeline">${step('shield-check', 'Phone number redacted', 'ऑर्डर ' + run.order + ' · [PHONE]')}${step('database', 'Order lookup', run.order + ' · ' + (run.prior ? 'Previously refunded' : 'Verified missing delivery'))}
- ${run.steps
-   .flatMap((t) => t.attempts)
-   .map((a) =>
-     step(
-       a.reason ? 'alert-triangle' : 'route',
-       a.p + ' · ' + (a.reason || 'Response received'),
-       a.reason
-         ? 'Provider attempt skipped or failed'
-         : a.tokens + ' tokens · ' + a.ms + ' ms · ' + money(a.cost),
-       !!a.reason,
-     ),
-   )
-   .join('')}
- ${step('receipt', run.lost ? 'Confirmation lost' : run.prior ? 'Duplicate prevented' : 'Mock refund recorded', run.lost ? 'Check the committed ledger, then retry.' : run.prior ? '₹0 additional payment' : '₹349 returned once', run.lost)}</div>
- <div class="receipt section"><b>${run.retried ? 'Two retries completed' : run.lost ? 'Receipt withheld from agent' : run.prior ? 'Already refunded' : 'Refund complete'}</b><p class="small">${run.order} · ${run.steps.length} gateway calls · ${money(total(run.steps, 'cost'))}</p></div>${btn('Inspect attempts', 'attempts', 'scan-line', 'section wide')}`
-     : empty(
-         'route',
-         'Ready to trace',
-         'Run the incident to see masking, tool calls, provider selection and the final ledger entry.',
-       )
- }</div></div>${replayCard()}`
+ <div class="card" id="voiceStrip">
+ <div class="between wrap"><div class="line"><div class="bars">${[8, 17, 25, 15, 22, 11, 6].map((h, i) => `<i style="--h:${h}px;--d:${i * -0.13}s"></i>`).join('')}</div><div><b>Gemini Live</b><p class="small" id="voiceStatus"></p></div></div>
+ <form id="askForm"><input id="ask" autocomplete="off" aria-label="Ask the voice guide" placeholder="Ask about this run…" maxlength="350"><button aria-label="Ask by text">${icon('arrow-up')}</button></form>
+ <div class="line"><button id="toggleVoice">${icon('volume-2')}<span id="voiceLabel">Voice on</span></button><button id="micBtn">${icon('mic')}<span id="micLabel">Ask Gemini</span></button></div></div>
+ <p id="heard"></p><p id="caption" aria-live="polite">Microphone off by default. When enabled, audio goes to Gemini Live. Use demo details only.</p>
+ </div>
+ <div class="labmain"><div class="card supportBox"><div class="between"><h2>Customer support</h2>${tag('Mock order', 'warn')}</div>
+ <div class="line small muted"><span class="dot red"></span>${selectedOrder} · ${paid ? 'Already refunded' : 'Missing delivery'}</div>
+ <div id="thread" role="log"><div class="bubble assistant">Hi! I can check your order or explain how refunds work. Ask me in English or Hindi.</div><div class="bubble user" lang="hi">ऑर्डर ${selectedOrder} नहीं मिला। मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।</div>${chats()}</div>
+ <div class="line wrap quick"><button data-ask="What is my refund status?">Refund status</button><button data-ask="How long does a refund take?">How long?</button><button data-ask="मेरे पैसे कब मिलेंगे?">हिंदी</button></div>
+ <form id="supportForm"><input autocomplete="off" maxlength="900" required id="question" placeholder="Message support…" aria-label="Message customer support"><button class="primary" aria-label="Send support message">${icon('send')}</button></form>
+ </div>
+ <div class="console"><div class="between consoleTop"><div class="line">${icon('terminal')}<b>Gateway console</b><span id="consoleStatus">${logs.length ? 'Recorded' : 'Ready'}</span></div><div class="line"><button id="copyLog" title="Copy logs" aria-label="Copy logs">${icon('copy')}</button><button id="clearLog" title="Clear view" aria-label="Clear view">${icon('eraser')}</button></div></div>
+ <div id="pathSteps">${['Start', 'Privacy', 'Order', 'Route', 'Ledger'].map((x, i) => `<span class="${run ? 'reached' : ''} ${run && i === 3 && run.steps.some((t) => t.fallback) ? 'faulted' : ''}"><i></i>${x}</span>`).join('')}</div>
+ <div id="terminal" role="log" aria-label="Live gateway events">${logs.map(logHtml).join('') || '<div class="waiting"><strong>tomato ~ $</strong> Waiting for an incident <i></i><br>Run an order to watch provider calls, policy checks and the ledger update here.</div>'}</div>
+ <div class="between consoleFoot"><span>UTC · Redacted events</span>${run ? btn('Inspect trace', 'attempts', 'scan-line', 'ghost') : '<span>Stream ready</span>'}</div></div></div>
+ <div class="labstats"><div class="card between"><div><h3>Refund ledger</h3><p class="small">${selectedOrder} · ${prior ? 'Previous payment' : receipt ? '1 payment · ' + receipt.receipt.slice(0, 8) : 'No payment yet'}</p></div><h1>${paid ? '₹349' : '₹0'}</h1></div>
+ <div class="card between"><div><h3>Gateway usage</h3><p class="small">${run ? run.steps.length + ' calls · ' + total(run.steps, 'tokens') + ' tokens' : 'This incident'}</p></div><h2>${run ? money(total(run.steps, 'cost')) : '—'}</h2></div>
+ <div class="card ${run ? 'receipt' : ''}"><h3>${run ? (run.retried ? 'Two retries completed' : run.lost ? 'Confirmation lost' : run.prior ? 'Duplicate prevented' : 'Refund complete') : 'Awaiting request'}</h3><p class="small">${run ? context() : 'No real payment will be issued.'}</p></div></div>
+ </div>${replayCard()}`
+}
+function bindIncident() {
+  bindVoice(context)
+  const thread = $('#thread'),
+    term = $('#terminal')
+  thread.scrollTop = thread.scrollHeight
+  term.scrollTop = term.scrollHeight
+  $('#copyLog').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(term.innerText)
+      toast('Redacted events copied')
+    } catch {
+      toast('Select the log text to copy it')
+    }
+  }
+  $('#clearLog').onclick = () => {
+    logs = []
+    term.textContent = ''
+  }
+  $('#primary').onchange = (e) => (primary = e.target.value)
+  $('#fault').onchange = (e) => (fault = e.target.value)
+  $('#order').onchange = (e) => {
+    selectedOrder = e.target.value
+    disconnect()
+    run = null
+    logs = []
+    chatHistory = []
+    draw()
+  }
+  const form = $('#supportForm')
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    const field = $('#question'),
+      message = field.value.trim()
+    if (talking || !message) return
+    const order = selectedOrder,
+      tid = state.t,
+      threadLog = chatHistory
+    const history = chatHistory.slice(-6)
+    talking = true
+    field.value = ''
+    form.querySelector('button').disabled = true
+    threadLog.push({ role: 'user', content: message })
+    thread.insertAdjacentHTML(
+      'beforeend',
+      '<div class="bubble user">' +
+        esc(message) +
+        '</div><div class="bubble assistant pulse" id="typing">Checking your order…</div>',
+    )
+    thread.scrollTop = thread.scrollHeight
+    try {
+      const res = await api('support', { order, message, history })
+      if (tid !== state.t || threadLog !== chatHistory) return
+      threadLog.push({
+        role: 'assistant',
+        content: res.answer,
+        provider: res.trace.provider,
+        ms: res.trace.ms,
+      })
+      appendLog({
+        time: Date.now(),
+        type: 'SUPPORT',
+        text:
+          res.trace.provider +
+          ' · ' +
+          res.trace.ms +
+          ' ms · ' +
+          res.trace.tokens +
+          ' tokens',
+      })
+    } catch (err) {
+      threadLog.push({
+        role: 'assistant',
+        content:
+          'Unable to answer just now. ' + err.message + '. Please retry.',
+      })
+    } finally {
+      talking = false
+      form.querySelector('button').disabled = false
+      if ($('#thread') && threadLog === chatHistory) {
+        $('#typing')?.remove()
+        const m = threadLog.at(-1)
+        $('#thread').insertAdjacentHTML(
+          'beforeend',
+          '<div class="bubble assistant">' +
+            esc(m.content) +
+            (m.provider
+              ? '<small>' + esc(m.provider) + ' · ' + m.ms + ' ms</small>'
+              : '') +
+            '</div>',
+        )
+        $('#thread').scrollTop = $('#thread').scrollHeight
+      }
+    }
+  }
+  document.querySelectorAll('[data-ask]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        $('#question').value = b.dataset.ask
+        form.requestSubmit()
+      }),
+  )
+}
+async function streamIncident(opts, index) {
+  const res = await fetch('/ui/incident/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-team': state.t },
+    body: JSON.stringify(opts),
+  })
+  if (!res.ok) throw Error('Gateway unavailable')
+  let buf = '',
+    result
+  for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+    buf += chunk
+    const lines = buf.split('\n')
+    buf = lines.pop()
+    for (const raw of lines) {
+      if (!raw.trim()) continue
+      const event = JSON.parse(raw)
+      if (event.error) throw Error(event.error.replaceAll('_', ' '))
+      if (event.result) result = event.result
+      else {
+        if (index) event.text = '#' + index + ' ' + event.text
+        appendLog(event)
+      }
+    }
+  }
+  if (!result)
+    throw Error('Stream ended early. Verify the ledger before retrying.')
+  return result
 }
 function play() {
   return `<div class="grid half"><div class="card stack"><h2>Send a request</h2><label>Model<select id="model"><option value="auto">Auto · ${c.policy}</option><option>groq</option><option>gemini</option></select></label><label>Force failure<select id="chaos"><option value="">None</option><option>groq</option><option>gemini</option></select></label><label>Message<textarea id="message">${esc(answer?.msg || 'How long do refunds take?')}</textarea></label><div class="line wrap">${btn('Paraphrase', 'paraphrase', 'repeat-2')}${btn('Hindi PII', 'hindi', 'languages')}</div>${btn('Send request', 'send', 'send', 'primary')}</div><div class="card"><h2>Response</h2>${answer ? `<p class="soft section break">${esc(answer.result.choices[0].message.content)}</p><div class="timeline">${step('route', answer.trace.provider, answer.trace.ms + ' ms · ' + answer.trace.tokens + ' tokens · ' + money(answer.trace.cost))}${step('shield', 'Masked fields', answer.trace.redactions.join(', ') || 'None')}${step('database', 'Cache · ' + answer.trace.cache, answer.trace.similarity ? 'Similarity ' + answer.trace.similarity.toFixed(3) : 'Threshold ' + c.threshold)}</div>${btn('View trace', 'answer', 'activity', 'wide section')}` : empty('messages-square', 'Awaiting request', 'Try a policy question and then its paraphrase.')}</div></div>`
 }
+function changeSummary() {
+  if (state.report.length !== 4) return ''
+  const cards = state.report
+    .filter((row) => row.version === 2)
+    .map((row) => {
+      const baseline = state.report.find(
+        (v) => v.provider === row.provider && v.version === 1,
+      )
+      const delta = row.correct - baseline.correct
+      const regressions = row.cases.filter(
+        (item, i) => baseline.cases[i].ok && !item.ok,
+      )
+      const improved = row.cases.filter(
+        (item, i) => !baseline.cases[i].ok && item.ok,
+      )
+      const ids = (xs) => xs.map((item) => esc(item.id)).join(', ') || 'None'
+      return `<article class="soft stack"><div class="between"><h3>${esc(row.provider)} · v2 vs v1</h3>${tag((delta > 0 ? '+' : '') + delta + ' correct', regressions.length ? 'warn' : delta > 0 ? 'good' : '')}</div><p>Improved · ${ids(improved)}</p><p>Regressed · ${ids(regressions)}</p>${row.errors + baseline.errors ? '<p>Provider errors affected this comparison. Rerun before promoting.</p>' : ''}</article>`
+    })
+  return '<div class="grid half section">' + cards.join('') + '</div>'
+}
 function prompts() {
-  return `<div class="card stack"><div class="between wrap"><h2>refund_resolution</h2>${btn(state.progress === null ? 'Run 64 cases' : state.progress + ' / 64 complete', 'eval', 'play', 'primary')}</div><p>Compare both versions on two providers using 16 synthetic order cases per combination. Each run tests the proposed decision and reason. No payments are made.</p><div class="grid half">${state.prompts.map((p) => `<div class="soft stack"><div class="between"><h3>Version ${p.version}</h3>${c.active === p.version ? tag('Active', 'good') : btn('Promote', 'promote:' + p.version, 'arrow-up')}</div><p class="break">${esc(p.content)}</p></div>`).join('')}</div></div>
- <div class="card section"><h2>Evaluation results</h2>${state.report.length ? `<div class="scroll section"><table><thead><tr><th>Version</th><th>Provider</th><th>Correct</th><th>Total latency</th><th>Cost</th><th>Errors</th></tr></thead><tbody>${state.report.map((r, i) => `<tr data-act="cases:${i}"><td><button class="ghost red">v${r.version}</button></td><td>${r.provider}</td><td>${r.correct} / 16</td><td>${r.ms} ms</td><td>${money(r.cost)}</td><td>${r.errors}</td></tr>`).join('')}</tbody></table></div>` : empty('layers', 'No completed run', 'Start an evaluation to compare decisions.')}<p class="small">${state.live ? '' : 'Simulator replies are deterministic and cannot establish real model quality.'}</p></div>`
+  return `<div class="card stack"><div class="between wrap"><h2>refund_resolution</h2>${btn(state.progress === null ? 'Run 64 cases' : state.progress + ' / 64 complete', 'eval', 'play', 'primary')}</div><p>Compare both versions on two providers using 16 synthetic order cases per combination. Each run tests the proposed decision and reason. No payments are made.</p>${state.progress !== null ? '<div class="stack"><progress style="width:100%;accent-color:#db263f" max="64" value="' + state.progress + '"></progress><p class="small">The job continues if you leave this screen. Live runs can take several minutes.</p></div>' : ''}<div class="grid half">${state.prompts.map((p) => `<div class="soft stack"><div class="between"><h3>Version ${p.version}</h3>${c.active === p.version ? tag('Active', 'good') : btn('Promote', 'promote:' + p.version, 'arrow-up')}</div><p class="break">${p.version === 2 && p.content.startsWith(state.prompts[0].content) ? esc(state.prompts[0].content) + '<mark>' + esc(p.content.slice(state.prompts[0].content.length)) + '</mark>' : esc(p.content)}</p></div>`).join('')}</div></div>
+ <div class="card section"><h2>Evaluation results</h2>${changeSummary()}${state.report.length ? `<div class="scroll section"><table><thead><tr><th>Version</th><th>Provider</th><th>Correct</th><th>Total latency</th><th>Cost</th><th>Errors</th></tr></thead><tbody>${state.report.map((r, i) => `<tr data-act="cases:${i}"><td><button class="ghost red">v${r.version}</button></td><td>${r.provider}</td><td>${r.correct} / 16</td><td>${r.ms} ms</td><td>${money(r.cost)}</td><td>${r.errors}</td></tr>`).join('')}</tbody></table></div>` : empty('layers', 'No completed run', 'Start an evaluation to compare decisions.')}<p class="small">${state.live ? '' : 'Simulator replies are deterministic and cannot establish real model quality.'}</p></div>`
 }
 function teams() {
   return `<div class="card stack"><div class="between"><h2>Workspace teams</h2>${btn('New team', 'new', 'plus', 'primary')}</div>${state.teams.map((t) => `<div class="row between wrap">${info(esc(t.config.name), money(t.cost) + ' / ₹' + t.config.budget_inr + ' · ' + t.tokens + ' tokens · ' + t.config.rpm + ' RPM')}${t.id === state.t ? tag('Selected', 'good') : btn('Select', 'team:' + t.id, 'arrow-right')}</div>`).join('')}</div>
@@ -302,6 +511,7 @@ function draw() {
   page = Object.hasOwn(pages, location.hash.slice(1))
     ? location.hash.slice(1)
     : 'overview'
+  if (page !== 'incident') disconnect()
   document.title = pages[page][0] + ' · Tomato'
   $('#side').innerHTML =
     `<a href="#overview" class="brand"><strong>tomato</strong><b>AI</b></a><nav>${Object.entries(
@@ -315,15 +525,24 @@ function draw() {
         '',
       )}</nav>${btn('Developer guide', 'docs', 'book-open', 'ghost muted')}<div class="identity"><span class="avatar">SU</span><div><b>Sandbox user</b><small>Workspace admin</small></div></div>`
   $('header').innerHTML =
-    `<div class="line"><button id="menu" class="ghost" data-act="menu" aria-label="Menu">${icon('menu')}</button><span class="desktop">Switchboard</span>${icon('chevron-right')}<label class="selector">${icon('headset')}<span>${esc(c.name)}</span>${icon('chevron-down')}<select aria-label="Team" id="team">${state.teams.map((t) => `<option value="${t.id}" ${t.id === state.t ? 'selected' : ''}>${esc(t.config.name)}</option>`).join('')}</select></label></div><div class="line">${tag('<i class="dot"></i>' + (state.live ? 'Live mode' : 'Simulator'), state.live ? 'good' : 'warn')}<i class="barline desktop"></i><button aria-label="Workspace help" data-act="guide" class="ghost">${icon('circle-help')}</button></div>`
+    `<div class="line"><button id="menu" class="ghost" data-act="menu" aria-label="Menu">${icon('menu')}</button><span class="desktop">Switchboard</span>${icon('chevron-right')}<label class="selector">${icon('headset')}<span>${esc(c.name)}</span>${icon('chevron-down')}<select aria-label="Team" id="team">${state.teams.map((t) => `<option value="${t.id}" ${t.id === state.t ? 'selected' : ''}>${esc(t.config.name)}</option>`).join('')}<option value="manage">Manage teams…</option><option value="support">Open support chat…</option></select></label></div><div class="line">${tag('<i class="dot"></i>' + (state.live ? 'Live mode' : 'Simulator'), state.live ? 'good' : 'warn')}<i class="barline desktop"></i><button aria-label="Workspace help" data-act="guide" class="ghost">${icon('circle-help')}</button></div>`
   $('#main').innerHTML =
-    `<div class="title between"><h1>${pages[page][0]}</h1>${page === 'overview' ? btn('Playground', 'play', 'square-terminal') : page === 'incident' ? btn('How it works', 'guide', 'circle-help', 'ghost') : ''}</div>` +
+    `<div class="title between"><h1>${pages[page][0]}</h1>${page === 'overview' ? btn('Playground', 'play', 'square-terminal') : page === 'incident' ? '<div class="line">' + btn('Poster', 'poster', 'image') + btn('How it works', 'guide', 'circle-help', 'ghost desktop') + '</div>' : ''}</div>` +
     renderers[page]()
   icons()
+  if (page === 'incident') {
+    bindIncident()
+    if (focusChat) {
+      $('#question').focus()
+      focusChat = false
+    }
+  }
+  if (page === 'prompts' && state.progress !== null)
+    $('[data-act="eval"]').disabled = true
   if (page === 'prompts' && state.progress !== null)
     setTimeout(() => {
       if (page === 'prompts' && !busy) refresh()
-    }, 1300)
+    }, 4200)
 }
 async function refresh() {
   state = await api('state')
@@ -340,6 +559,9 @@ function showTrace(t) {
 }
 async function switchTeam(k) {
   localStorage.setItem('team', k)
+  disconnect()
+  logs = []
+  chatHistory = []
   run = comparison = answer = null
   sample = false
   await refresh()
@@ -377,6 +599,49 @@ async function act(a) {
     return ($('#message').value = 'How many days does a refund take?')
   if (k === 'hindi')
     return ($('#message').value = 'मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।')
+  if (k === 'day' || k === 'night') return
+  if (k === 'poster') {
+    const options = run
+      ? 'Create a PNG from this run. No chat messages or credentials are included.'
+      : 'Run an incident to include your results or generate a sample brief.'
+    modal(
+      'Incident poster',
+      `<div class="stack"><p>${options}</p><img id="posterPreview" alt="Incident poster preview" style="width:100%;height:37vh;object-fit:contain"><div class="line wrap">${btn('Light', 'day', 'sun')}${btn('Dark', 'night', 'moon')}<a href="/incident-poster.jpg" download="Tomato-launch.jpg" class="red small">Launch poster ↓</a></div>${state.live ? '<form id="artForm" class="stack"><label>AI poster style<input id="styleBrief" maxlength="150" placeholder="Indigo night with falling stars" required></label><button type="submit">Generate artwork</button><small id="artNote" role="status">AI selects colors and patterns. Run data stays fixed.</small></form>' : ''}<a id="savePoster"  class="posterSave" download="Tomato-incident.png">Download PNG</a></div>`,
+    )
+    const render = async (style) => {
+      const data = await makePoster(run, style)
+      $('#posterPreview').src = data
+      $('#savePoster').href = data
+    }
+    for (const style of ['day', 'night'])
+      document.querySelector('[data-act="' + style + '"]').onclick = () =>
+        render(style)
+    if ($('#artForm'))
+      $('#artForm').onsubmit = async (e) => {
+        e.preventDefault()
+        const submit = e.target.querySelector('button'),
+          note = e.target.querySelector('small')
+        submit.disabled = true
+        note.textContent = 'Generating your design…'
+        try {
+          const spec = await api('art', { prompt: $('#styleBrief').value })
+          if (!e.target.isConnected || !$('dialog').open) return
+          await render(spec)
+          note.textContent =
+            'Generated by ' +
+            spec.provider +
+            ' · ' +
+            spec.motif +
+            ' · ready to download'
+        } catch {
+          note.textContent =
+            'Style unavailable. Try another prompt or use Light or Dark.'
+        } finally {
+          submit.disabled = false
+        }
+      }
+    return render('day')
+  }
   if (k === 'guide')
     return modal(
       'The ₹349 incident',
@@ -458,6 +723,9 @@ async function act(a) {
   }
   if (k === 'reset') {
     await api('reset', {})
+    disconnect()
+    logs = []
+    chatHistory = []
     run = null
     toast('Order reset. Previous traces are preserved.')
   }
@@ -467,11 +735,42 @@ async function act(a) {
       fault: $('#fault').value,
       order: $('#order').value,
     }
-    const rows = await Promise.all(
-      Array.from({ length: k === 'retry' ? 2 : 1 }, () =>
-        api('incident', opts),
-      ),
+    const count = k === 'retry' ? 2 : 1
+    logs = []
+    $('#terminal').textContent = ''
+    $('#consoleStatus').textContent = 'Streaming'
+    $('#pathSteps')
+      .querySelectorAll('span')
+      .forEach((n) => (n.className = ''))
+    document
+      .querySelectorAll('.labbar button,.labbar select,#team')
+      .forEach((b) => (b.disabled = true))
+    if (innerWidth < 981)
+      $('#terminal').closest('.console').scrollIntoView({ block: 'center' })
+    narrate(
+      count === 2
+        ? 'Checking two retries against the same mock ledger.'
+        : 'Checking the order. The gateway masks the phone number before contacting ' +
+            opts.primary +
+            '.',
     )
+    let rows
+    try {
+      rows = await Promise.all(
+        Array.from({ length: count }, (_, i) =>
+          streamIncident(opts, count > 1 ? i + 1 : 0),
+        ),
+      )
+    } catch (e) {
+      appendLog({ type: 'ERROR', text: e.message, time: Date.now() })
+      narrate('The run did not complete. Check the ledger and gateway logs.')
+      await refresh()
+      throw e
+    } finally {
+      document
+        .querySelectorAll('.labbar button,.labbar select,#team')
+        .forEach((b) => (b.disabled = false))
+    }
     run = {
       ...opts,
       ...rows[0],
@@ -479,10 +778,12 @@ async function act(a) {
       steps: rows.flatMap((r) => r.steps),
     }
     sample = false
+    chatHistory.push({ role: 'assistant', content: context() })
+    if (page === 'incident') narrate(context())
   }
   await refresh()
   if (k === 'compare') $('.card.section')?.scrollIntoView({ block: 'center' })
-  if (innerWidth < 981 && ['execute', 'retry', 'send'].includes(k))
+  if (innerWidth < 981 && ['send'].includes(k))
     $('.grid.half > :last-child')?.scrollIntoView({ block: 'start' })
 }
 document.addEventListener('click', async (e) => {
@@ -514,12 +815,23 @@ document.addEventListener('click', async (e) => {
 })
 document.addEventListener('change', (e) => {
   const t = e.target
-  if (t.id === 'team') switchTeam(t.value)
+  if (t.id === 'team') {
+    const selection = t.value
+    if (['support', 'manage'].includes(selection)) {
+      t.value = state.t
+      if (selection === 'support') {
+        if (page === 'incident') $('#question').focus()
+        else {
+          location.hash = 'incident'
+          focusChat = true
+        }
+      } else location.hash = 'teams'
+    } else switchTeam(selection)
+  }
   if (t.id === 'filter') {
     filter = t.value
     draw()
   }
-  if (t.id === 'order') $('#oid').textContent = t.value
 })
 window.onhashchange = () => {
   document.body.classList.remove('open')

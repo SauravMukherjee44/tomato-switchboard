@@ -33,3 +33,9 @@ Start in the incident lab. Choose T-1042, Gemini and Provider outage. Run it, op
 - Preserve form drafts and request history through failures, add per-field errors, provider health checks and expiry messaging. Use linked trace IDs in the paired report and a searchable trace drawer.
 - Replace anonymous sandbox sessions with authenticated roles for a private deployment. Require explicit authorization for key administration. Enforce tenant limits outside the UI.
 - Replace synthetic examples with observed traffic for any judging claim. Keep the sample switch available for design inspection only.
+
+## Delivered interaction details
+
+The incident lab pairs a bilingual support conversation with an event stream. Actionable evidence includes a copyable redacted terminal, trace links and a separate mock payment ledger. The header team menu links directly to support and team management. A voice waveform follows playback. Microphone capture begins only after a separate choice. The console and support text work without voice.
+
+The poster dialog renders a preview and downloads a 1080 × 1350 PNG. The optional AI style input changes palette and decoration while keeping ledger totals intact. The prompt comparison highlights new instructions and shows improved and regressed cases for each provider after a full run.
