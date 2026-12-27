@@ -7,7 +7,7 @@ These checks used synthetic orders and isolated sandboxes on 27 December 2026. T
 | Check | Result |
 |---|---|
 | Anonymous GitHub access | Repository, README, architecture and poster fetched successfully without credentials |
-| Reproducibility | Fresh Git clone, Node 22.23.5 on macOS ARM64, npm ci, cached encoder files, 19 automated tests passed after updating to c85657e |
+| Reproducibility | Fresh Git clone, Node 22.23.5 on macOS ARM64, npm ci, cached encoder files, 20 automated tests passed after updating to 00ebb7d |
 | OpenAI JavaScript SDK | An unknown model routed successfully. Forced streamed lookup_order calls returned a tool ID, JSON order argument, tool_calls finish reason and usage through Gemini and Groq during integration testing. |
 | Public HTTP contract | Invalid and rotated keys returned 401. Blocked content returned 403. Rate, spend and token exhaustion returned 429. Both forced provider failures returned usable SSE with usage and [DONE]. |
 | Voice | Chrome sent a prerecorded spoken question to Gemini Live through its test microphone. The response identified Groq as the fallback. |
@@ -37,3 +37,12 @@ The following raw summary came from `npm run benchmark` at c85657e. The benchmar
 ```
 
 The hosted function has different persistence and scheduling costs. These numbers cannot establish its p95 or concurrent capacity. The public workspace serializes writes to protect the mock ledger.
+
+
+## Prompt evaluation
+
+[Full scored output](live-evaluation.json) covers 64 hosted calls. Every cell uses the same 16 synthetic cases. The latency field sums per-case gateway times in milliseconds and excludes the pacing delay. The cost field uses the configured illustrative tariffs. The initial run used a different Groq model and shorter pacing. Both the model and the evaluator instructions changed before the rerun, so the rerun does not isolate the cause of the improvement. Compare v1 and v2 within the same run.
+
+The hosted browser showed all four groups, opened 16 individual case rows, promoted v2 and then restored v1 in the test workspace.
+
+![Hosted Prompt lab after evaluation](prompt-lab.png)

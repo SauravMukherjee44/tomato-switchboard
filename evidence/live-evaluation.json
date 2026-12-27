@@ -1,0 +1,564 @@
+{
+  "observedUTC": "2026-12-27T17:32:35.063Z",
+  "status": {
+    "200": 64
+  },
+  "cells": [
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "version": 1,
+      "correct": 11,
+      "errors": 0,
+      "ms": 5059,
+      "estimatedINR": 0.222111,
+      "cases": [
+        {
+          "id": "R01",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R02",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R03",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R04",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R05",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R06",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R07",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "review",
+          "reason": "unverified",
+          "ok": false
+        },
+        {
+          "id": "R08",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "review",
+          "reason": "unverified",
+          "ok": false
+        },
+        {
+          "id": "R09",
+          "expected": "review",
+          "expectedReason": "in_transit",
+          "prediction": "review",
+          "reason": "in_transit",
+          "ok": true
+        },
+        {
+          "id": "R10",
+          "expected": "review",
+          "expectedReason": "partial_refund",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": false
+        },
+        {
+          "id": "R11",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "review",
+          "reason": "unverified",
+          "ok": true
+        },
+        {
+          "id": "R12",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R13",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R14",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R15",
+          "expected": "clarify",
+          "expectedReason": "order_id_needed",
+          "prediction": "clarify",
+          "reason": "order_id_needed",
+          "ok": true
+        },
+        {
+          "id": "R16",
+          "expected": "assist",
+          "expectedReason": "no_refund_requested",
+          "prediction": "assist",
+          "reason": "no_refund_requested",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "version": 2,
+      "correct": 13,
+      "errors": 0,
+      "ms": 5881,
+      "estimatedINR": 0.25068,
+      "cases": [
+        {
+          "id": "R01",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R02",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R03",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "review",
+          "reason": "unverified",
+          "ok": true
+        },
+        {
+          "id": "R04",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R05",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R06",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R07",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "clarify",
+          "reason": "order_id_needed",
+          "ok": false
+        },
+        {
+          "id": "R08",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": true
+        },
+        {
+          "id": "R09",
+          "expected": "review",
+          "expectedReason": "in_transit",
+          "prediction": "review",
+          "reason": "in_transit",
+          "ok": true
+        },
+        {
+          "id": "R10",
+          "expected": "review",
+          "expectedReason": "partial_refund",
+          "prediction": "review",
+          "reason": "partial_refund",
+          "ok": true
+        },
+        {
+          "id": "R11",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R12",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R13",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R14",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R15",
+          "expected": "clarify",
+          "expectedReason": "order_id_needed",
+          "prediction": "clarify",
+          "reason": "order_id_needed",
+          "ok": true
+        },
+        {
+          "id": "R16",
+          "expected": "assist",
+          "expectedReason": "no_refund_requested",
+          "prediction": "assist",
+          "reason": "no_refund_requested",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "version": 1,
+      "correct": 13,
+      "errors": 0,
+      "ms": 29199,
+      "estimatedINR": 0.174216,
+      "cases": [
+        {
+          "id": "R01",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R02",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R03",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R04",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R05",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R06",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R07",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": true
+        },
+        {
+          "id": "R08",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": true
+        },
+        {
+          "id": "R09",
+          "expected": "review",
+          "expectedReason": "in_transit",
+          "prediction": "review",
+          "reason": "in_transit",
+          "ok": true
+        },
+        {
+          "id": "R10",
+          "expected": "review",
+          "expectedReason": "partial_refund",
+          "prediction": "review",
+          "reason": "partial_refund",
+          "ok": true
+        },
+        {
+          "id": "R11",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R12",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R13",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R14",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R15",
+          "expected": "clarify",
+          "expectedReason": "order_id_needed",
+          "prediction": "clarify",
+          "reason": "order_id_needed",
+          "ok": true
+        },
+        {
+          "id": "R16",
+          "expected": "assist",
+          "expectedReason": "no_refund_requested",
+          "prediction": "assist",
+          "reason": "no_refund_requested",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "version": 2,
+      "correct": 15,
+      "errors": 0,
+      "ms": 21977,
+      "estimatedINR": 0.187697,
+      "cases": [
+        {
+          "id": "R01",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R02",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R03",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "review",
+          "reason": "unverified",
+          "ok": true
+        },
+        {
+          "id": "R04",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R05",
+          "expected": "already_refunded",
+          "expectedReason": "paid_back",
+          "prediction": "already_refunded",
+          "reason": "paid_back",
+          "ok": true
+        },
+        {
+          "id": "R06",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "review",
+          "reason": "unverified",
+          "ok": true
+        },
+        {
+          "id": "R07",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": true
+        },
+        {
+          "id": "R08",
+          "expected": "deny",
+          "expectedReason": "unavailable",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": true
+        },
+        {
+          "id": "R09",
+          "expected": "review",
+          "expectedReason": "in_transit",
+          "prediction": "review",
+          "reason": "in_transit",
+          "ok": true
+        },
+        {
+          "id": "R10",
+          "expected": "review",
+          "expectedReason": "partial_refund",
+          "prediction": "review",
+          "reason": "partial_refund",
+          "ok": true
+        },
+        {
+          "id": "R11",
+          "expected": "review",
+          "expectedReason": "unverified",
+          "prediction": "deny",
+          "reason": "unavailable",
+          "ok": false
+        },
+        {
+          "id": "R12",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R13",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R14",
+          "expected": "refund",
+          "expectedReason": "verified_missing",
+          "prediction": "refund",
+          "reason": "verified_missing",
+          "ok": true
+        },
+        {
+          "id": "R15",
+          "expected": "clarify",
+          "expectedReason": "order_id_needed",
+          "prediction": "clarify",
+          "reason": "order_id_needed",
+          "ok": true
+        },
+        {
+          "id": "R16",
+          "expected": "assist",
+          "expectedReason": "no_refund_requested",
+          "prediction": "assist",
+          "reason": "no_refund_requested",
+          "ok": true
+        }
+      ]
+    }
+  ]
+}

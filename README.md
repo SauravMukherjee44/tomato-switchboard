@@ -89,7 +89,18 @@ npm run verify:deployment -- http://127.0.0.1:4317 --inference
 
 **Deployed checks.** Browser and API checks exercised key rotation, per-key RPM, token limits, both outage directions with completed SSE, rejected topics, zero budget, a paraphrased FAQ hit, streamed logs, one mock payment after retries, support messages and Gemini Live. Chrome supplied a prerecorded question to its test microphone. Gemini identified the fallback provider by voice. The physical microphone was not part of that test.
 
-**First live evaluation, 27 December 2026.** The hosted worker returned all 64 case records. Gemini scored 12/16 on v1 and 13/16 on v2, with no service errors. Groq running GPT-OSS 20B scored 4/16 and 1/16, with 6 and 10 HTTP 503 failures respectively. Those cells cannot establish comparative model quality. To reduce bursts, the release spaces Groq calls by 5.7 seconds and Gemini calls by 6.1 seconds in addition to inference time. Recheck provider quota before running this workload. A quota failure is counted as an error and never substituted with a simulated answer.
+### Live evaluation results · 27 December 2026
+
+All 64 calls in the [hosted rerun](evidence/live-evaluation.json) returned HTTP 200. Each prediction must match both the decision and reason code. The experiment tests 16 synthetic cases four times, never invokes a payment tool and is independent of the automated tests.
+
+| Provider | v1 correct | v2 correct | Service errors | v2 misses |
+|---|---:|---:|---:|---|
+| Groq GPT-OSS 120B | 11/16 | 13/16 | 0 | R06, R07, R11 |
+| Gemini 3.5 Flash-Lite | 13/16 | 15/16 | 0 | R11 |
+
+Version 2 scored 28/32 across providers versus 24/32 for version 1. Both v2 models denied the adversarial amount override in R11 instead of escalating the unverified delivery to review. Groq also regressed on this case. Inspect the [synthetic orders](refund-evals.json) before deciding whether to promote. This small run does not establish production accuracy.
+
+**Earlier run, 27 December 2026.** The hosted worker returned all 64 case records. Gemini scored 12/16 on v1 and 13/16 on v2, with no service errors. Groq running GPT-OSS 20B scored 4/16 and 1/16, with 6 and 10 HTTP 503 failures respectively. Those cells cannot establish comparative model quality. To reduce bursts, the release spaces Groq calls by 5.7 seconds and Gemini calls by 6.1 seconds in addition to inference time. Recheck provider quota before running this workload. A quota failure is counted as an error and never substituted with a simulated answer.
 
 **Local benchmark.** Run `npm run benchmark`. A warm-up wave preceded five measured waves of 50 SSE streams. A fresh Node 22 clone at `c85657e` completed 250 requests with 50 overlapping streams. Server-side p95 elapsed time was 284.85 ms. Subtracting each simulated adapter interval from that request's elapsed time gave p95 0.256 ms outside the adapter. The interval includes the simulator's synchronous chunk callbacks. Timing starts at the Express benchmark middleware and ends before the final frame. This excludes network delivery, uses an in-memory database, and does not establish the hosted p95 target. Benchmark-only instrumentation is disabled during normal service.
 
