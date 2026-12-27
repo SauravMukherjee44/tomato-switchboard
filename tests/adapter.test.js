@@ -184,3 +184,18 @@ test('pinned evaluation never switches Groq models, and a zero budget never cont
   await assert.rejects(gateway(limited.id, request), /budget_exhausted/)
   assert.equal(seen.length, 2)
 })
+test('Hindi shortcut keeps the requested language even after an English receipt', async (ctx) => {
+  const { support } = await import('../lib/support.js')
+  ctx.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    assert.match(JSON.parse(body).messages[0].content, /ONLY in Hindi/)
+    return reply('Your refund is being processed.')
+  })
+  const response = await support(t, {
+    order: 'T-1043',
+    message: 'मेरे पैसे कब मिलेंगे?',
+    history: [{ role: 'assistant', content: 'Refund complete.' }],
+  })
+  assert.equal(response.source, 'Order policy')
+  assert.match(response.answer, /कार्यदिवस/)
+  assert.equal(response.paid, true)
+})

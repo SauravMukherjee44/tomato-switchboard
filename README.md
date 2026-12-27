@@ -11,7 +11,7 @@ Switchboard is an OpenAI-compatible gateway for the teams in the India AI Open *
 ## Try it in two minutes
 
 1. In [Incident lab](https://tomato-switchboard.netlify.app/#incident), choose T-1042, Gemini and Provider outage. Reset if this workspace has already paid the order. Click **Run incident**. The terminal shows policy checks, tool calls, injected failure, fallback and ledger events as they arrive.
-2. Gemini Live narrates by default. **Voice off** silences it. Ask by typing, or choose **Ask Gemini** to enable your microphone and ask “Which provider took over?” Use **Stop mic** to end capture. Try **हिंदी** in the separate support chat to check the order. The chat cannot issue payments.
+2. Gemini Live narrates by default. **Voice off** silences it. Ask by typing, or choose **Ask Gemini** to enable your microphone and ask “Which provider took over?” Use **Stop mic** to end capture. Try **हिंदी** in the separate support chat to check the order. The chat cannot issue payments. If the model ignores the Hindi refund-timing shortcut, a labeled local policy answer uses the ledger status.
 3. Select **Retry twice**. Inspect the ledger, open **Inspect trace**, then run the comparison for independent normal and outage scenarios. Try the lost confirmation scenario after resetting T-1042.
 4. In **Poster**, download a PNG or describe a style like “Indigo night with gold stars”. The gateway generates a constrained art direction and Canvas draws the illustration with the run's fixed totals. No chat history or keys go into the poster.
 5. In [Playground](https://tomato-switchboard.netlify.app/#play), send the default FAQ, choose **Paraphrase**, then send again. Inspect similarity and the trace. In [Prompt lab](https://tomato-switchboard.netlify.app/#prompts), compare the two versions, run the full evaluation, review changed cases and promote or roll back. Live evaluation takes several minutes and uses provider quota.
@@ -76,7 +76,9 @@ Supported provider IDs are groq and gemini. Unknown model identifiers go through
 | M8 · Reference agent | Two forced model tool calls, verified order facts, mock payment ledger and duplicate protection | Same gateway module with workspace team identity. No real bank or delivery integration. |
 | Extras | Team settings, shadow traces, team A/B assignment, scoped MCP tool, two-way voice, incident poster generator | Shadow completion delays hosted persistence. A/B assignment applies to the reference agent. |
 
-**Automated checks.** 19 local tests passed including streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
+[View the release checks and benchmark](evidence/README.md)
+
+**Automated checks.** 20 local tests passed including streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
 
 **Repeat the deployment checks.** Run this against your own local instance or hosted copy with evaluation hooks enabled. It creates fresh sandboxes and rotates a disposable test key. The optional inference flag makes two potentially billable requests, one through each failure direction.
 
@@ -89,7 +91,7 @@ npm run verify:deployment -- http://127.0.0.1:4317 --inference
 
 **First live evaluation, 27 December 2026.** The hosted worker returned all 64 case records. Gemini scored 12/16 on v1 and 13/16 on v2, with no service errors. Groq running GPT-OSS 20B scored 4/16 and 1/16, with 6 and 10 HTTP 503 failures respectively. Those cells cannot establish comparative model quality. To reduce bursts, the release spaces Groq calls by 5.7 seconds and Gemini calls by 6.1 seconds in addition to inference time. Recheck provider quota before running this workload. A quota failure is counted as an error and never substituted with a simulated answer.
 
-**Local benchmark.** Run `npm run benchmark`. A warm-up wave preceded five measured waves of 50 SSE streams. A local run completed 250 requests with 50 overlapping streams. Server-side p95 elapsed time was 284.90 ms. Subtracting each simulated adapter interval from that request's elapsed time gave p95 0.326 ms outside the adapter. The interval includes the simulator's synchronous chunk callbacks. Timing starts at the Express benchmark middleware and ends before the final frame. This excludes network delivery, uses an in-memory database, and does not establish the hosted p95 target. Benchmark-only instrumentation is disabled during normal service.
+**Local benchmark.** Run `npm run benchmark`. A warm-up wave preceded five measured waves of 50 SSE streams. A fresh Node 22 clone at `c85657e` completed 250 requests with 50 overlapping streams. Server-side p95 elapsed time was 284.85 ms. Subtracting each simulated adapter interval from that request's elapsed time gave p95 0.256 ms outside the adapter. The interval includes the simulator's synchronous chunk callbacks. Timing starts at the Express benchmark middleware and ends before the final frame. This excludes network delivery, uses an in-memory database, and does not establish the hosted p95 target. Benchmark-only instrumentation is disabled during normal service.
 
 ## Deployment and recovery
 

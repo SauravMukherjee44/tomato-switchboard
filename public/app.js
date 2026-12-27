@@ -362,7 +362,7 @@ function bindIncident() {
       threadLog.push({
         role: 'assistant',
         content: res.answer,
-        provider: res.trace.provider,
+        provider: res.source || res.trace.provider,
         ms: res.trace.ms,
       })
       appendLog({
