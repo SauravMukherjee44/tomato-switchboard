@@ -1,12 +1,17 @@
 import express from 'express'
-import {db,all,get,run,id,team,hash,history,createTeam} from './lib/db.js'
+import {pipe,db,all,get,run,id,team,hash,history,createTeam} from './lib/db.js'
 import {gateway,health} from './lib/gateway.js'
 import {providers,names,live,error} from './lib/providers.js'
-import {incident,evaluate,jobs} from './lib/agent.js'
+import {incident,evaluate,jobs,replay} from './lib/agent.js'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 const app=express()
 app.disable('x-powered-by')
+let activeStreams=0
+if(process.env.BENCHMARK==='1'&&!live)app.use('/v1/chat/completions',(req,res,next)=>{
+ req.start=performance.now();req.concurrent=++activeStreams
+ res.on('close',()=>activeStreams--);next()
+})
 app.use(express.json({limit:'64kb'}))
 app.use(express.static('public'))
 app.use('/icons',express.static('node_modules/lucide/dist/umd'))
@@ -44,6 +49,7 @@ app.post('/v1/chat/completions',async(req,res)=>{
  const {result,trace}=await gateway(t.id,req.body,{chaos,emit})
  if(req.body.stream){
  if(req.body.stream_options?.include_usage)emit({...result,object:'chat.completion.chunk',choices:[]})
+ if(req.start){const total=performance.now()-req.start;emit({benchmark:{total,upstream:trace.upstream,gateway:total-trace.upstream,concurrent:req.concurrent}})}
  res.end('data: [DONE]\n\n')
  }else res.set({'X-Trace-Id':trace.id,'X-Tomato-Provider':trace.provider,'X-Cache':trace.cache}).json(result)
 })
@@ -59,7 +65,7 @@ app.use(['/ui','/mcp'],(req,res,next)=>{
 })
 app.get('/ui/state',(req,res)=>{
  const t=req.t
- res.json({live,teams:req.teams,t,providers:names.map(p=>({p,model:providers[p].model,...health[p]})),traces:history(t),prompts:all('select version,content from prompts where team=?',t),report:JSON.parse(get('select report from evals where team=?',t)?.report||'[]'),progress:jobs.get(t)??null,refunds:all('select * from refunds where team=?',t)})
+ res.json({live,pipe,teams:req.teams,t,providers:names.map(p=>({p,model:providers[p].model,...health[p]})),traces:history(t),prompts:all('select version,content from prompts where team=?',t),report:JSON.parse(get('select report from evals where team=?',t)?.report||'[]'),progress:jobs.get(t)??null,refunds:all('select * from refunds where team=?',t)})
 })
 app.post('/ui/team',(req,res)=>{
  if(req.teams.length>=40)throw error(409,'workspace_limit')
@@ -75,6 +81,7 @@ app.post('/ui/settings',(req,res)=>{
  run('update teams set config=? where id=?',JSON.stringify(c),req.t);res.json({ok:true})
 })
 app.post('/ui/incident',async(req,res)=>res.json(await incident(req.t,req.body)))
+app.post('/ui/replay',async(req,res)=>res.json(await replay(req.t,req.body.primary==='gemini'?'gemini':'openai')))
 app.post('/ui/reset',(req,res)=>{run('delete from refunds where team=?',req.t);res.json({ok:true})})
 app.post('/ui/eval',(req,res)=>{evaluate(req.t).catch(()=>console.error('Evaluation failed'));res.status(202).json({ok:true})})
 app.post('/ui/play',async(req,res)=>{

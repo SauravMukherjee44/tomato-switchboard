@@ -7,7 +7,7 @@ const tag=(s,c='')=>`<span class="tag ${c}">${s}</span>`
 const money=n=>'₹'+Number(n).toFixed(n>1?2:4)
 const info=(title,text)=>`<div><b>${title}</b><p class="small">${text}</p></div>`
 const pages={overview:['Overview','layout-dashboard'],incident:['Incident lab','flask-conical'],play:['Playground','square-terminal'],traces:['Traces','activity'],prompts:['Prompt lab','layers'],teams:['Teams & keys','users'],settings:['Gateway settings','sliders-horizontal']}
-let state,page,team,c,run,answer,sample,metric='requests',filter='',timer,busy=false,traceList=[]
+let state,page,team,c,run,comparison,answer,sample,metric='requests',filter='',timer,busy=false,traceList=[]
 async function api(path,data){
  const r=await fetch('/ui/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json','x-team':localStorage.getItem('team')||''},body:data?JSON.stringify(data):null})
  const result=await r.json()
@@ -30,11 +30,17 @@ function stat(i,label,value,detail,color,index){
 }
 function chart(){
  const now=Date.now(),w=492,h=165
- const a=sample?series.map(n=>n*19):Array.from({length:24},(_,i)=>state.traces.filter(t=>Math.floor((now-t.time)/3600000)===23-i).length)
- const b=sample?series.map((n,i)=>Math.round(n*8+Math.sin(i)*61)):a.map((n,i)=>state.traces.filter(t=>t.fallback&&Math.floor((now-t.time)/3600000)===23-i).length)
- const max=Math.max(4,Math.ceil(Math.max(...a)/4)*4)
+ const distribute=(weights,count)=>{
+ const sum=weights.reduce((a,b)=>a+b,0)
+ const bucket=weights.map(w=>Math.floor(w*count/sum))
+ const rest=count-bucket.reduce((a,b)=>a+b,0);for(let i=0;i<rest;i++)bucket[i]++
+ return bucket
+ }
+ const a=sample?distribute(series,12860):Array.from({length:24},(_,i)=>state.traces.filter(t=>Math.floor((now-t.time)/3600000)===23-i).length)
+ const b=sample?distribute(series.map((n,i)=>Math.round(n*8+Math.sin(i)*61)),128):a.map((n,i)=>state.traces.filter(t=>t.fallback&&Math.floor((now-t.time)/3600000)===23-i).length)
+ const max=Math.max(4,Math.ceil(Math.max(...(metric==='fallback'?b:a))/4)*4)
  const lines=metric==='requests'?[a,b]:[b]
- const keys=sample?['Primary route','Fallback']:['Requests','Fallback']
+ const keys=['Requests','Fallback']
  const colors=['#e8364d','#6657dd']
  return `<article class="card"><div class="between cardtop"><h2>Request traffic</h2><div class="segments">${['requests','fallback'].map((x,i)=>btn(i?'Fallback':'All traffic',x,null,metric===x?'on':'')).join('')}</div></div>
  <div class="line legend">${keys.map((k,i)=>`<span><i class="dot" style="color:${colors[i]}"></i>${k}</span>`).join('')}<span style="margin-left:auto" class="muted">24 hours</span></div>
@@ -45,7 +51,7 @@ function chart(){
 }
 function models(){
  return `<article class="card"><div class="between"><h2>Providers</h2>${btn('Manage','settings','settings-2','ghost muted small')}</div>${state.providers.map(({p,model,latency,until},i)=>{
- const count=state.traces.filter(t=>t.provider===p).length,n=sample?[63,37][i]:Math.round(count/Math.max(1,state.traces.length)*100)
+ const recent=state.traces.filter(t=>t.time>Date.now()-86400000),count=recent.filter(t=>t.provider===p).length,n=sample?[63,37][i]:Math.round(count/Math.max(1,recent.length)*100)
  return `<div class="row"><div class="between"><div class="line"><span class="model ${i?'blue':''}">${icon(i?'sparkle':'aperture')}</span>${info(i?'Google Gemini':'OpenAI',esc(model))}</div>${tag(sample?['384 ms','512 ms'][i]:until>Date.now()?'Circuit open':latency?latency+' ms':'Idle',until>Date.now()&&!sample?'bad':sample||latency?'good':'')}</div><div class="track"><i style="width:${n}%;background:${i?'#7164df':'#e83b50'}"></i></div><div class="between small muted"><span>${sample?['8,101','4,759'][i]:count} requests</span><b>${n}%</b></div></div>`}).join('')}</article>`
 }
 function overview(){
@@ -66,6 +72,11 @@ function table(rows){
  return `<div class="scroll section"><table><thead><tr>${['Time','Request','Provider','Cache','Latency','Tokens','Cost','Status'].map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.map((t,i)=>`<tr data-act="trace:${i}"><td>${new Date(t.time).toLocaleTimeString()}</td><td><button class="ghost red">${t.kind} · ${t.id.slice(0,5)}</button></td><td>${t.provider||'—'} ${t.fallback?tag('Fallback','warn'):''}</td><td>${t.cache}</td><td>${t.ms} ms</td><td>${t.tokens}</td><td>${money(t.cost)}</td><td>${tag(t.status,t.status===200?'good':'bad')}</td></tr>`).join('')}</tbody></table></div>`
 }
 function step(i,title,body,bad=false){return `<div class="step"><span class="ico" style="background:${bad?'#fff1de':'#ebf8f2'};color:${bad?'#9b5504':'#137b5a'}">${icon(i)}</span><div><b>${title}</b><p>${body}</p></div></div>`}
+function replayCard(){
+ const pass=comparison?.every(r=>r.count===1&&r.amount===34900&&r.retried&&r.fallback===(r.fault==='outage'))
+ return `<div class="card section"><div class="between wrap"><div><h2>Compare two runs</h2><p class="small">Replay T-1042 with and without a provider failure, then retry both. Each uses a separate mock ledger.</p></div>${btn('Run comparison','compare','git-compare-arrows')}</div>
+ ${comparison?`<div class="grid half">${comparison.map(r=>`<div class="soft stack"><div class="between"><h3>${r.fault==='none'?'Normal traffic':'Provider outage'}</h3>${tag(r.provider||'Unavailable',r.fallback?'warn':'good')}</div><div class="between"><strong>₹${r.amount/100} · ${r.count} payment</strong><span>${r.ms} ms · ${money(r.cost)}</span></div><p class="small">${r.retried?'Repeat payment prevented':'Check the retry'} · Run ${r.trace.slice(0,8)}</p></div>`).join('')}</div><div class="section">${tag(pass?'Passed · Both runs returned ₹349 exactly once':'Check failed · Review the traces',pass?'good':'bad')}</div>`:''}</div>`
+}
 function incident(){
  const receipt=state.refunds.find(r=>r.orderid==='T-1042')
  return `<div class="grid half"><div class="stack"><div class="card stack"><div class="between"><h2>Customer support</h2>${tag('Mock order','warn')}</div>
@@ -79,7 +90,7 @@ function incident(){
  ${run?`<div class="timeline">${step('shield-check','Phone number redacted','ऑर्डर '+run.order+' · [PHONE]')}${step('database','Order lookup',run.order+' · '+(run.prior?'Previously refunded':'Verified missing delivery'))}
  ${run.steps.flatMap(t=>t.attempts).map(a=>step(a.reason?'alert-triangle':'route',a.p+' · '+(a.reason||'Response received'),a.reason?'Provider attempt skipped or failed':a.tokens+' tokens · '+a.ms+' ms · '+money(a.cost),!!a.reason)).join('')}
  ${step('receipt',run.lost?'Confirmation lost':run.prior?'Duplicate prevented':'Mock refund recorded',run.lost?'Check the committed ledger, then retry.':run.prior?'₹0 additional payment':'₹349 returned once',run.lost)}</div>
- <div class="receipt section"><b>${run.retried?'Two retries completed':run.lost?'Receipt withheld from agent':run.prior?'Already refunded':'Refund complete'}</b><p class="small">${run.order} · ${run.steps.length} gateway calls · ${money(total(run.steps,'cost'))}</p></div>${btn('Inspect attempts','attempts','scan-line','section wide')}`:empty('route','Ready to trace','Run the incident to see masking, tool calls, provider selection and the final ledger entry.')}</div></div>`
+ <div class="receipt section"><b>${run.retried?'Two retries completed':run.lost?'Receipt withheld from agent':run.prior?'Already refunded':'Refund complete'}</b><p class="small">${run.order} · ${run.steps.length} gateway calls · ${money(total(run.steps,'cost'))}</p></div>${btn('Inspect attempts','attempts','scan-line','section wide')}`:empty('route','Ready to trace','Run the incident to see masking, tool calls, provider selection and the final ledger entry.')}</div></div>${replayCard()}`
 }
 function play(){
  return `<div class="grid half"><div class="card stack"><h2>Send a request</h2><label>Model<select id="model"><option value="auto">Auto · ${c.policy}</option><option>openai</option><option>gemini</option></select></label><label>Force failure<select id="chaos"><option value="">None</option><option>openai</option><option>gemini</option></select></label><label>Message<textarea id="message">${esc(answer?.msg||'How long do refunds take?')}</textarea></label><div class="line wrap">${btn('Paraphrase','paraphrase','repeat-2')}${btn('Hindi PII','hindi','languages')}</div>${btn('Send request','send','send','primary')}</div><div class="card"><h2>Response</h2>${answer?`<p class="soft section break">${esc(answer.result.choices[0].message.content)}</p><div class="timeline">${step('route',answer.trace.provider,answer.trace.ms+' ms · '+answer.trace.tokens+' tokens · '+money(answer.trace.cost))}${step('shield','Masked fields',answer.trace.redactions.join(', ')||'None')}${step('database','Cache · '+answer.trace.cache,answer.trace.similarity?'Similarity '+answer.trace.similarity.toFixed(3):'Threshold '+c.threshold)}</div>${btn('View trace','answer','activity','wide section')}`:empty('messages-square','Awaiting request','Try a policy question and then its paraphrase.')}</div></div>`
@@ -92,6 +103,14 @@ function teams(){
  return `<div class="card stack"><div class="between"><h2>Workspace teams</h2>${btn('New team','new','plus','primary')}</div>${state.teams.map(t=>`<div class="row between wrap">${info(esc(t.config.name),money(t.cost)+' / ₹'+t.config.budget_inr+' · '+t.tokens+' tokens · '+t.config.rpm+' RPM')}${t.id===state.t?tag('Selected','good'):btn('Select','team:'+t.id,'arrow-right')}</div>`).join('')}</div>
  <div class="grid half"><div class="card stack"><h2>Team key</h2><p>Replace the current bearer key for ${esc(c.name)}. The old key will immediately stop working.</p>${btn('Rotate key','rotate','key-round')}</div><div class="card stack"><h2>Usage limits</h2><p>Budget, tokens, request rate and blocked topics apply only to the selected team.</p>${btn('Configure gateway','settings','settings')}</div></div>`
 }
+function experiments(){
+ const rows=['A','B'].map(arm=>{
+ const all=state.traces.filter(t=>t.arm===arm)
+ const runs=new Set(all.map(t=>t.parent)).size
+ return `<div class="soft"><div class="between"><b>Arm ${arm}</b>${tag(runs+' runs')}</div><p class="section">${all.filter(t=>t.status>=400).length} failed calls · ${money(total(all,'cost'))}</p><p class="small">P95 request latency · ${pct(all.map(t=>t.ms),.95)} ms</p></div>`
+ })
+ return `<div class="card section"><h2>Experiment traffic</h2><p class="small">Incident lab only · Stable assignment per team · Last 500 requests</p><div class="grid half">${rows.join('')}</div></div>`
+}
 function settings(){
  const field=(name,label)=>`<label>${label}<input type="number" step="any" min="0" name="${name}" required value="${c[name]}"></label>`
  const group=state.traces.filter(x=>x.kind==='shadow')
@@ -99,14 +118,14 @@ function settings(){
  <label>Blocked topics, comma separated<input name="blocked_topics" value="${esc(c.blocked_topics.join(', '))}" placeholder="e.g. gambling"></label>
  <label class="check"><input type="checkbox" name="shadow" ${c.shadow?'checked':''}>Mirror eligible playground requests to the second model (extra cost)</label>
  <label class="check"><input type="checkbox" name="ab" ${c.ab?'checked':''}>Test the second prompt on a stable subset of teams in the incident lab</label>
- <div>${btn('Save settings','save','check','primary')}</div></form>
+ <div>${btn('Save settings','save','check','primary')}</div></form>${experiments()}
  <div class="card section"><h2>Shadow comparison</h2>${group.map(s=>{const orig=state.traces.find(t=>t.id===s.parent);return `<div class="row">${info('Request '+s.parent.slice(0,8),esc(orig?.provider)+' '+(orig?.ms??'—')+' ms vs '+s.provider+' '+s.ms+' ms · shadow '+money(s.cost))}</div>`}).join('')||'<p class="section">No paired traffic for this team.</p>'}</div>`
 }
-const renderers={overview,incident,play,prompts,teams,settings,traces:()=>`<div class="card"><div class="between wrap"><h2>Request history</h2><div class="line"><select aria-label="Filter traces" id="filter">${['','agent','chat','eval','shadow','fallback','errors'].map(k=>`<option value="${k}" ${filter===k?'selected':''}>${k||'All requests'}</option>`).join('')}</select>${btn('Refresh','refresh','refresh-cw')}</div></div>${table(state.traces.filter(t=>!filter||t.kind===filter||filter==='fallback'&&t.fallback||filter==='errors'&&t.status>=400))}</div>`}
+const renderers={overview,incident,play,prompts,teams,settings,traces:()=>`<div class="card"><div class="between wrap"><div><h2>Request history</h2><p class="small">${state.pipe.queued} pending · ${state.pipe.dropped} dropped</p></div><div class="line"><select aria-label="Filter traces" id="filter">${['','agent','chat','eval','shadow','fallback','errors'].map(k=>`<option value="${k}" ${filter===k?'selected':''}>${k||'All requests'}</option>`).join('')}</select>${btn('Refresh','refresh','refresh-cw')}</div></div>${table(state.traces.filter(t=>!filter||t.kind===filter||filter==='fallback'&&t.fallback||filter==='errors'&&t.status>=400))}</div>`}
 function draw(){
  page=Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'overview'
  document.title=pages[page][0]+' · Tomato'
- $('#side').innerHTML=`<a href="#overview" class="brand"><strong>tomato</strong><b>AI</b></a><nav>${Object.entries(pages).map(([k,[label,i]],j)=>`${[0,3,5].includes(j)?'<small>'+({0:'Workspace',3:'Monitor',5:'Manage'}[j])+'</small>':''}<a href="#${k}" class="${page===k?'on':''}">${icon(i)}${label}${k==='incident'?'<i></i>':''}</a>`).join('')}</nav>${btn('Developer guide','docs','book-open','ghost muted')}<div class="identity"><span class="avatar">SM</span><div><b>Saurav Mukherjee</b><small>Workspace admin</small></div></div>`
+ $('#side').innerHTML=`<a href="#overview" class="brand"><strong>tomato</strong><b>AI</b></a><nav>${Object.entries(pages).map(([k,[label,i]],j)=>`${[0,3,5].includes(j)?'<small>'+({0:'Workspace',3:'Monitor',5:'Manage'}[j])+'</small>':''}<a href="#${k}" class="${page===k?'on':''}">${icon(i)}${label}${k==='incident'?'<i></i>':''}</a>`).join('')}</nav>${btn('Developer guide','docs','book-open','ghost muted')}<div class="identity"><span class="avatar">SU</span><div><b>Sandbox user</b><small>Workspace admin</small></div></div>`
  $('header').innerHTML=`<div class="line"><button id="menu" class="ghost" data-act="menu" aria-label="Menu">${icon('menu')}</button><span class="desktop">Switchboard</span>${icon('chevron-right')}<label class="selector">${icon('headset')}<span>${esc(c.name)}</span>${icon('chevron-down')}<select aria-label="Team" id="team">${state.teams.map(t=>`<option value="${t.id}" ${t.id===state.t?'selected':''}>${esc(t.config.name)}</option>`).join('')}</select></label></div><div class="line">${tag('<i class="dot"></i>'+(state.live?'Live mode':'Simulator'),state.live?'good':'warn')}<i class="barline desktop"></i><button aria-label="Workspace help" data-act="guide" class="ghost">${icon('circle-help')}</button></div>`
  $('#main').innerHTML=`<div class="title between"><h1>${pages[page][0]}</h1>${page==='overview'?btn('Playground','play','square-terminal'):page==='incident'?btn('How it works','guide','circle-help','ghost'):''}</div>`+renderers[page]()
  icons()
@@ -118,7 +137,7 @@ async function refresh(){
  draw()
 }
 function showTrace(t){modal('Trace detail',`<p>Request ${t.id}</p><pre>${esc(JSON.stringify(t,null,2))}</pre>`)}
-async function switchTeam(k){localStorage.setItem('team',k);run=answer=null;sample=false;await refresh()}
+async function switchTeam(k){localStorage.setItem('team',k);run=comparison=answer=null;sample=false;await refresh()}
 function showKey(r){modal('Copy this key now',`<p>Only the hash is stored. This key grants access to the selected sandbox.</p><pre>${r.api_key}</pre>`)}
 async function act(a){
  const [k,v]=a.split(':')
@@ -162,6 +181,7 @@ async function act(a){
  }
  if(k==='promote'){await api('settings',{active:Number(v)});toast('Prompt version '+v+' is active')}
  if(k==='eval')await api('eval',{})
+ if(k==='compare'){comparison=await api('replay',{primary:$('#primary').value});sample=false}
  if(k==='reset'){await api('reset',{});run=null;toast('Order reset. Previous traces are preserved.')}
  if(k==='execute'||k==='retry'){
  const opts={primary:$('#primary').value,fault:$('#fault').value,order:$('#order').value}
@@ -170,6 +190,8 @@ async function act(a){
  sample=false
  }
  await refresh()
+ if(k==='compare')$('.card.section')?.scrollIntoView({block:'center'})
+ if(innerWidth<981&&['execute','retry','send'].includes(k))$('.grid.half > :last-child')?.scrollIntoView({block:'start'})
 }
 document.addEventListener('click',async e=>{
  if(e.target.closest('nav a,.brand,#overlay'))document.body.classList.remove('open')
@@ -177,7 +199,7 @@ document.addEventListener('click',async e=>{
  e.preventDefault();busy=true
  if(Object.hasOwn(pages,el.dataset.act))$('dialog').close()
  const orig=el.innerHTML
- if(['execute','retry','send','eval'].includes(el.dataset.act)){el.disabled=true;el.innerHTML='Working…'}
+ if(['execute','retry','send','eval','compare'].includes(el.dataset.act)){el.disabled=true;el.innerHTML='Working…'}
  try{await act(el.dataset.act)}catch(e){toast(e.message)}finally{busy=false;if(el.isConnected&&el.disabled){el.disabled=false;el.innerHTML=orig}}
 })
 document.addEventListener('change',e=>{
