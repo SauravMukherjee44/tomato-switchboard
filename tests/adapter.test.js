@@ -61,3 +61,50 @@ test('schema repair is validated and charged for both completions', async (ctx) 
   assert.equal(trace.repair, true)
   assert.equal(trace.tokens, 28)
 })
+test('refund handoff sends verified facts without replaying foreign tool metadata', async (ctx) => {
+  const { incident } = await import('../lib/agent.js')
+  health.groq.until = 0
+  const outbound = []
+  ctx.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const b = JSON.parse(body)
+    outbound.push(b)
+    return Response.json({
+      model: b.model,
+      choices: [
+        {
+          finish_reason: 'tool_calls',
+          message: {
+            role: 'assistant',
+            tool_calls: [
+              {
+                id: 'mock-call',
+                type: 'function',
+                extra_content: { private_data: 'provider-only' },
+                function: {
+                  name: b.tools[0].function.name,
+                  arguments: '{"order_id":"T-1042"}',
+                },
+              },
+            ],
+          },
+        },
+      ],
+      usage: { prompt_tokens: 12, completion_tokens: 10, total_tokens: 22 },
+    })
+  })
+  const result = await incident(createTeam('handoff').id, {
+    primary: 'groq',
+    fault: 'outage',
+  })
+  assert.deepEqual(
+    result.steps.map((s) => s.provider),
+    ['groq', 'gemini'],
+  )
+  assert.ok(result.steps[1].fallback)
+  assert.match(outbound[1].messages[0].content, /"amount_paise":34900/)
+  assert.doesNotMatch(
+    JSON.stringify(outbound[1]),
+    /provider-only|mock-call|९८७६५/,
+  )
+  assert.equal(result.receipt.amount, 34900)
+})
