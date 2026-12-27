@@ -1,5 +1,9 @@
 # Runtime and trade-offs
 
+![Gateway architecture showing clients, policy checks, routing, providers, the mock ledger and workspace data](evidence/architecture.jpg)
+
+The illustration follows the generation path. The numbered checks are a simplified view. RPM admission happens on entry. On a cache miss, the gateway also reserves tokens and estimated cost before each upstream attempt. The mock ledger feeds verified payment status to the incident lab. Only the reference agent writes a mock payment.
+
 ## Local implementation
 
 ```text
@@ -73,7 +77,9 @@ sequenceDiagram
 
 The app renders event records from the server rather than deriving them from animation timers. The UI stream is newline-delimited JSON, separate from the public SSE interface. A team-scoped order lookup supplies the support assistant with the current mock payment state. The support assistant has no refund tool. Only the reference agent can invoke the mock refund path.
 
-**Voice.** The incident button starts audio playback and sends short status summaries without payment credentials. The browser must obtain mic permission before sending user audio. A local WebSocket proxy or a short-lived, single-use constrained token on HTTPS connects to Gemini Live. Input is 16 kHz PCM, playback is 24 kHz PCM. The microphone has a 30-second cutoff. The voice guide has no tools. Its replies are explanations and the database is authoritative.
+**Read-only MCP.** A stateless Streamable HTTP endpoint at `/mcp` accepts initialization, tool discovery and calls. A browser session can compare teams for yesterday's IST spend with `top_spending_team`. The `trace_summary` and `refund_status` tools read only the selected team. External bearer keys take precedence over cookies and team selectors. Hosted requests look up the hashed key, restore its workspace, validate the active hash and expose only the matching team. The hosted function does not issue a workspace cookie to a bearer-key client. None of the tools can mutate orders or invoke a model.
+
+**Voice.** The Overview action opens the lab and starts one incident in the same user gesture. Hash navigation and reloads never start a run. The voice queue sends short status summaries and reads support replies aloud in their original language. Muting cancels playback, closes the session, clears pending speech and releases the microphone. The browser remembers this setting. The browser must obtain mic permission before sending user audio. A local WebSocket proxy or a short-lived, single-use constrained token on HTTPS connects to Gemini Live. Input is 16 kHz PCM, playback is 24 kHz PCM. The microphone has a 30-second cutoff. The voice guide has no tools. Its replies are explanations and the database is authoritative.
 
 **Images.** A separate gateway request converts a visual style prompt into numeric hues, density, theme and a whitelisted motif. The browser draws the PNG using Canvas, the local courier illustration and the aggregate run data. Generated text never enters executable markup. Light and dark exports also work offline once assets load.
 

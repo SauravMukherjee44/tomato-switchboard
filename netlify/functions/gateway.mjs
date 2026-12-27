@@ -142,7 +142,8 @@ async function handle(req, ctx) {
     .get('cookie')
     ?.match(/(?:^|; )tomato=([a-f0-9]{32})(?:;|$)/)?.[1]
   let ws = creating ? id() : cookie || id()
-  if (path.startsWith('/v1/')) {
+  const keyAccess = path.startsWith('/v1/') || (path === '/mcp' && !!auth)
+  if (keyAccess) {
     const key = auth.match(/^Bearer (.+)$/i)?.[1]
     if (!key) return json(401, 'invalid_api_key')
     ws = await store.get('api-' + hash(key))
@@ -245,7 +246,12 @@ async function handle(req, ctx) {
       accept: req.headers.get('accept') || '*/*',
       authorization: auth,
     }
-    for (const h of ['x-team', 'x-tomato-chaos'])
+    for (const h of [
+      'x-team',
+      'x-tomato-chaos',
+      'mcp-protocol-version',
+      'mcp-session-id',
+    ])
       if (req.headers.has(h)) headers[h] = req.headers.get(h)
     const result = await fetch('http://127.0.0.1:' + (await port()) + path, {
       method: req.method,
@@ -263,7 +269,7 @@ async function handle(req, ctx) {
       'retry-after',
     ])
       if (result.headers.has(h)) responseHeaders.set(h, result.headers.get(h))
-    if (!cookie && !creating && !path.startsWith('/v1/'))
+    if (!cookie && !creating && !keyAccess)
       responseHeaders.set(
         'Set-Cookie',
         'tomato=' +
@@ -310,7 +316,10 @@ async function handle(req, ctx) {
     }
     const body = await result.arrayBuffer()
     await save()
-    return new Response(body, options)
+    return new Response(
+      [204, 205, 304].includes(result.status) ? null : body,
+      options,
+    )
   } catch (e) {
     console.error(
       'Request failed',

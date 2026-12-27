@@ -135,6 +135,18 @@ app.use(['/ui', '/mcp'], (req, res, next) => {
     new URL(req.get('origin')).host !== req.get('host')
   )
     throw error(403, 'origin_mismatch')
+  // A team key must never inherit another team's browser session.
+  if (req.baseUrl === '/mcp' && req.get('authorization')) {
+    const key = req.get('authorization').match(/^Bearer (.+)$/i)?.[1]
+    const t =
+      key &&
+      get('select id,config,cost,tokens from teams where keyhash=?', hash(key))
+    if (!t) throw error(401, 'invalid_api_key')
+    req.teams = [{ ...t, config: JSON.parse(t.config) }]
+    req.t = t.id
+    res.set('Cache-Control', 'no-store')
+    return next()
+  }
   let ws = req.get('cookie')?.match(/(?:^|; )tomato=([a-f0-9]{32})(?:;|$)/)?.[1]
   if (!ws) {
     ws = id()
@@ -268,7 +280,10 @@ app.post('/mcp', async (req, res) => {
   const server = new McpServer({ name: 'tomato', version: '1.0' })
   server.registerTool(
     'top_spending_team',
-    { description: 'Highest spend in this sandbox yesterday in IST' },
+    {
+      description: 'Highest spend visible to this session yesterday in IST',
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
     async () => {
       const start =
         Math.floor((Date.now() + 19800000) / 86400000) * 86400000 - 19800000
@@ -293,6 +308,52 @@ app.post('/mcp', async (req, res) => {
             ),
           },
         ],
+      }
+    },
+  )
+  const tool = (name, description, read) =>
+    server.registerTool(
+      name,
+      {
+        description,
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      },
+      async () => ({
+        content: [{ type: 'text', text: JSON.stringify(read()) }],
+      }),
+    )
+  const selected = req.teams.find((t) => t.id === req.t)
+  tool(
+    'trace_summary',
+    'Summarize up to 500 recent requests for the selected team over the last 24 hours.',
+    () => {
+      const rows = history(req.t).filter((t) => t.time >= Date.now() - 86400000)
+      return {
+        team: selected.config.name,
+        period: '24h',
+        requests: rows.length,
+        errors: rows.filter((t) => t.status >= 400).length,
+        fallbacks: rows.filter((t) => t.fallback).length,
+        cache_hits: rows.filter((t) => t.cache === 'hit').length,
+        estimated_inr: Number(rows.reduce((s, t) => s + t.cost, 0).toFixed(6)),
+      }
+    },
+  )
+  tool(
+    'refund_status',
+    'Check mock order T-1042 in this team’s ledger. No payment is issued.',
+    () => {
+      const row = get(
+        'select amount from refunds where team=? and orderid=?',
+        req.t,
+        'T-1042',
+      )
+      return {
+        team: selected.config.name,
+        order: 'T-1042',
+        mock: true,
+        payments: row ? 1 : 0,
+        amount_inr: row ? row.amount / 100 : 0,
       }
     },
   )

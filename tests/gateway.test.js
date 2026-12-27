@@ -247,3 +247,56 @@ test('support chat checks selected order without creating a new refund', async (
   await request('/ui/incident', { order: 'T-1042', primary: 'groq' }, h)
   assert.equal((await ask('T-1042')).paid, true)
 })
+
+test('MCP client can list and call read-only tools, and a bearer key isolates teams', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+  const { StreamableHTTPClientTransport } =
+    await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  const cookie = (await request('/ui/state')).headers
+    .get('set-cookie')
+    .split(';')[0]
+  const { api_key, id } = await (
+    await request('/ui/team', { name: 'MCP sandbox' }, { cookie })
+  ).json()
+  const client = new Client({ name: 'unit', version: '1' })
+  const headers = { authorization: 'Bearer ' + api_key, cookie }
+  const endpoint = new URL(base + '/mcp')
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(endpoint, { requestInit: { headers } }),
+    )
+    const names = (await client.listTools()).tools.map((t) => t.name)
+    assert.deepEqual(names.sort(), [
+      'refund_status',
+      'top_spending_team',
+      'trace_summary',
+    ])
+    const read = async (name) =>
+      JSON.parse(
+        (await client.callTool({ name, arguments: {} })).content[0].text,
+      )
+    assert.equal((await read('trace_summary')).team, 'MCP sandbox')
+    assert.equal((await read('refund_status')).payments, 0)
+    await request(
+      '/ui/incident',
+      { order: 'T-1042', primary: 'groq' },
+      { cookie },
+    )
+    assert.equal((await read('refund_status')).payments, 0)
+    await request(
+      '/ui/incident',
+      { order: 'T-1042', primary: 'groq' },
+      { cookie, 'x-team': id },
+    )
+    assert.equal((await read('refund_status')).amount_inr, 349)
+    assert.equal((await read('trace_summary')).requests, 2)
+    assert.equal(
+      (await read('top_spending_team')).message,
+      'No traffic yesterday',
+    )
+    await request('/ui/rotate', {}, { cookie, 'x-team': id })
+    assert.equal((await request('/mcp', {}, { ...headers })).status, 401)
+  } finally {
+    await client.close()
+  }
+})

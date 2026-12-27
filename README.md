@@ -1,22 +1,26 @@
 # Tomato Switchboard
 
-**[Live console](https://tomato-switchboard.netlify.app/) · [Start the ₹349 incident](https://tomato-switchboard.netlify.app/#incident) · [Architecture](ARCHITECTURE.md) · [Verification](#verification-and-status)**
+**[Live console](https://tomato-switchboard.netlify.app/) · [Incident lab](https://tomato-switchboard.netlify.app/#incident) · [Developer guide](https://tomato-switchboard.netlify.app/#developers) · [Architecture](ARCHITECTURE.md) · [Verification](#verification-and-status)**
 
 A customer asks for a refund in Hindi. One model looks up the order, then its provider goes down. Can another provider finish the refund safely when the customer retries twice?
 
 Switchboard is an OpenAI-compatible gateway for the teams in the India AI Open **AI Engineer · Scale** brief. The incident lab makes its decisions visible. It combines independent Gemini and Groq accounts with a synthetic order ledger. **No real money moves.** All browser sessions start as guest sandboxes. No login or API key is needed to try the public app.
 
-<img src="public/incident-poster.jpg" width="580" alt="Two providers. One outage. One refund. Tomato Switchboard campaign poster">
+## Architecture
+
+[![Tomato Switchboard request flow. The SDK and incident lab share one gateway for team limits, masking, caching and routing to Gemini or Groq. The agent checks its mock ledger separately.](evidence/architecture.jpg)](ARCHITECTURE.md)
+
+The gateway handles inference. The reference agent validates the model's tool requests and writes a server-controlled amount to a unique team and order ledger entry. Voice and read-only reporting run separately. See [data model](ARCHITECTURE.md#data-model), [deployment](ARCHITECTURE.md#netlify-deployment) and [failure handling](ARCHITECTURE.md#walkthrough-notes).
 
 ## Try it in two minutes
 
-1. In [Incident lab](https://tomato-switchboard.netlify.app/#incident), choose T-1042, Gemini and Provider outage. Reset if this workspace has already paid the order. Click **Run incident**. The terminal shows policy checks, tool calls, injected failure, fallback and ledger events as they arrive.
-2. Gemini Live narrates by default. **Voice off** silences it. Ask by typing, or choose **Ask Gemini** to enable your microphone and ask “Which provider took over?” Use **Stop mic** to end capture. Try **हिंदी** in the separate support chat to check the order. The chat cannot issue payments. If the model ignores the Hindi refund-timing shortcut, a labeled local policy answer uses the ledger status.
+1. On [Overview](https://tomato-switchboard.netlify.app/), select **Run incident** once. It opens Incident lab and starts the run. The default is T-1042 with a simulated Gemini outage. For a fresh run after payment, reset the order in the lab. Opening the lab directly does not start a request. The terminal shows policy checks, tool calls, injected failure, fallback and ledger events as they arrive.
+2. Gemini Live speaks incident updates and customer support replies by default. **Voice off** stops audio and microphone capture. The browser remembers your preference. Ask by typing, or choose **Ask Gemini** to enable your microphone and ask “Which provider took over?” Use **Stop mic** to end capture. Try **हिंदी** in the separate support chat to check the order. The chat cannot issue payments. If the model ignores the Hindi refund-timing shortcut, a labeled local policy answer uses the ledger status.
 3. Select **Retry twice**. Inspect the ledger, open **Inspect trace**, then run the comparison for independent normal and outage scenarios. Try the lost confirmation scenario after resetting T-1042.
-4. In **Poster**, download a PNG or describe a style like “Indigo night with gold stars”. The gateway generates a constrained art direction and Canvas draws the illustration with the run's fixed totals. No chat history or keys go into the poster.
+4. In **Poster**, download the [campaign artwork](public/incident-poster.jpg) or generate a PNG from your run. Try a style like “Indigo night with gold stars”. The gateway generates a constrained art direction and Canvas draws the illustration with the run's fixed totals. No chat history or keys go into the poster.
 5. In [Playground](https://tomato-switchboard.netlify.app/#play), send the default FAQ, choose **Paraphrase**, then send again. Inspect similarity and the trace. In [Prompt lab](https://tomato-switchboard.netlify.app/#prompts), compare the two versions, run the full evaluation, review changed cases and promote or roll back. Live evaluation takes several minutes and uses provider quota.
 
-Use synthetic inputs. Support messages go through gateway redaction. **Voice is a separate channel**. Typed voice questions and microphone audio are processed by Google and can contain unmasked text. The app does not store recordings. Device speech may narrate a run when Gemini Live is unavailable. Microphone access needs HTTPS or localhost and explicit browser permission.
+Use synthetic inputs. Support messages go through gateway redaction. **Voice is a separate channel**. When voice is on, spoken support replies, typed voice questions and microphone audio are processed by Google and can contain unmasked text. The app does not store recordings. Device speech may narrate a run when Gemini Live is unavailable. Microphone access needs HTTPS or localhost and explicit browser permission.
 
 ## Run locally
 
@@ -38,7 +42,7 @@ The competition requires an OpenAI-compatible **interface** and two independent 
 
 Provider references · [Gemini](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) · [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) · [Groq console](https://console.groq.com/keys)
 
-The default MODE=simulation uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set GROQ_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit, scoped to one workspace on the hosted demo. Estimates cover gateway text requests and exclude embedding and voice usage. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. Groq and Gemini both passed live chat, streamed tool and usage checks. On 27 December 2026, each provider took over successfully after an injected primary failure in a local live-mode test. The example configuration starts in simulation. Set DB_PATH=data/tomato-live.sqlite when changing to live mode to isolate real traffic.
+The [example environment file](.env.example) sets MODE=simulation. This mode uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set GROQ_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit, scoped to one workspace on the hosted demo. Estimates cover gateway text requests and exclude embedding and voice usage. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. Groq and Gemini both passed live chat, streamed tool and usage checks. On 27 December 2026, each provider took over successfully after an injected primary failure in a local live-mode test. The example configuration starts in simulation. Set DB_PATH=data/tomato-live.sqlite when changing to live mode to isolate real traffic.
 
 ### Provider quota and fallback
 
@@ -60,7 +64,35 @@ curl -N "$BASE/v1/chat/completions" -H "Authorization: Bearer $KEY" \
   -d '{"model":"auto","messages":[{"role":"user","content":"How long do refunds take?"}],"stream":true}'
 ```
 
-Supported provider IDs are groq and gemini. Unknown model identifiers go through the team policy. The API covers a subset of Chat Completions, including tools and SSE. MCP uses POST /mcp with Streamable HTTP. The top_spending_team tool scopes yesterday's IST spend to the sandbox cookie. A client without that cookie sees a new sandbox.
+Supported provider IDs are groq and gemini. Unknown model identifiers go through the team policy. The API covers a subset of Chat Completions, including tools and SSE. The reference agent calls `lookup_order` and `issue_mock_refund` internally. Neither payment tool is exposed through MCP.
+
+## Connect a client
+
+Open the [interactive developer guide](https://tomato-switchboard.netlify.app/#developers) for copyable cURL, Python, Node.js and MCP examples. To keep existing keys working, choose **New team & key**. Copy the key once and set `TOMATO_KEY` on your server. Rotating an existing team key revokes its predecessor immediately. Never paste upstream account keys into a client.
+
+| Connection | Address | Authentication |
+|---|---|---|
+| OpenAI client base URL | `https://tomato-switchboard.netlify.app/v1` | Set the SDK's API key to your Tomato team key |
+| Chat Completions | `POST /v1/chat/completions` | `Authorization: Bearer <team-key>` |
+| MCP over Streamable HTTP | `https://tomato-switchboard.netlify.app/mcp` | Use a team bearer key for persistent access or the browser session in the explorer |
+
+### Run a read-only MCP report
+
+In the guide, choose **MCP explorer → trace_summary → Run tool**. Try `refund_status` after running the incident. The browser uses its workspace cookie. To test an external integration after installing the repository dependencies, set `TOMATO_KEY` privately and run the following command.
+
+```sh
+npm run mcp:check -- https://tomato-switchboard.netlify.app/mcp
+```
+
+The [SDK example](scripts/mcp-check.js) initializes the transport, lists the tools and calls all three with empty arguments. Without a key it exercises fresh guest sandboxes. A supplied bearer key restricts the client to that team, even when a workspace cookie is also present.
+
+| Tool | Result |
+|---|---|
+| `top_spending_team` | Highest spend yesterday in IST among visible teams, using retained traces. An empty day returns “No traffic yesterday”. |
+| `trace_summary` | Requests, errors, fallbacks, cache hits and estimated spend for the selected team over 24 hours, up to 500 traces |
+| `refund_status` | Mock T-1042 payment count and rupee amount for the selected team |
+
+For troubleshooting, open **Help & shortcuts** or **Integration notes** in the guide. Use synthetic data. The hosted demo shares provider quota.
 
 ## Verification and status
 
@@ -74,11 +106,11 @@ Supported provider IDs are groq and gemini. Unknown model identifiers go through
 | M6 · Prompts | Two immutable seeded versions, locale substitution, version differences, promotion and rollback, 16 fixtures × 2 versions × 2 providers | Report scores decision and reason together. Humans approve promotion. No automatic quality gate. |
 | M7 · Operations | Drill-down traces, metrics, latency, usage, spend, error and cache statistics | Sample day is illustrative. My traffic uses recorded operations. Hosted storage retains 500 recent traces per workspace. |
 | M8 · Reference agent | Two forced model tool calls, verified order facts, mock payment ledger and duplicate protection | Same gateway module with workspace team identity. No real bank or delivery integration. |
-| Extras | Team settings, shadow traces, team A/B assignment, scoped MCP tool, two-way voice, incident poster generator | Shadow completion delays hosted persistence. A/B assignment applies to the reference agent. |
+| Extras | Team settings, shadow traces, team A/B assignment, three scoped MCP tools, two-way voice, incident poster generator | Shadow completion delays hosted persistence. A/B assignment applies to the reference agent. |
 
 [View the release checks and benchmark](evidence/README.md)
 
-**Automated checks.** 20 local tests passed including streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
+**Automated checks.** 21 local tests passed including MCP discovery and team isolation, streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
 
 **Repeat the deployment checks.** Run this against your own local instance or hosted copy with evaluation hooks enabled. It creates fresh sandboxes and rotates a disposable test key. The optional inference flag makes two potentially billable requests, one through each failure direction.
 
@@ -122,7 +154,7 @@ This public guest demo mints usable sandbox keys and depends on host and provide
 | Work | AI assistance | Checks and human review |
 |---|---|---|
 | Planning and implementation | Codex helped interpret the brief, plan the UX, write source, adapters, tests and synthetic fixtures, debug live runs and prepare deployment and docs. | Automated tests, browser checks and live provider probes. The entrant must independently review and explain the implementation. |
-| Visual assets | Codex created the courier SVG and the PNG compositor. OpenAI image generation created the campaign artwork. | Visual inspection of desktop, phone and downloaded poster. |
+| Visual assets | Codex created the courier SVG and the PNG compositor. OpenAI image generation created the campaign artwork and the request-flow diagram. | The diagram was checked against the server routes. The UI and downloaded poster were inspected visually. |
 | Runtime | Gemini and Groq handle inference and prompt tests. Gemini Live handles narration and spoken Q&A. The style generator uses a validated palette and motif. | The application owns payment amount and ledger writes. Generated content never authorizes a payment. |
 
 ## Verify each account independently

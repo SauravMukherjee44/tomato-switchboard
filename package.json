@@ -10,7 +10,8 @@
     "warm": "node lib/warm.js",
     "pretest": "npm run warm",
     "check:providers": "node tests/check-providers.js",
-    "verify:deployment": "node tests/verify-deployment.js"
+    "verify:deployment": "node tests/verify-deployment.js",
+    "mcp:check": "node scripts/mcp-check.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",

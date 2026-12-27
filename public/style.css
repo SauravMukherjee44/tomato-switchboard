@@ -1028,10 +1028,9 @@ dialog::backdrop,
   min-width: 0;
 }
 .labbar {
-  grid-template-columns: minmax(170px, 1fr) minmax(100px, 0.55fr) minmax(
-      96px,
-      0.52fr
-    ) minmax(154px, 0.8fr) auto;
+  grid-template-columns:
+    minmax(170px, 1fr) minmax(100px, 0.55fr) minmax(96px, 0.52fr)
+    minmax(154px, 0.8fr) auto;
   align-items: center;
   padding: 16px 20px;
 }
@@ -1522,5 +1521,168 @@ dialog::backdrop,
 @media (max-width: 660px) {
   .title .ghost.desktop {
     display: none;
+  }
+}
+
+/* Developer guide and workspace help */
+.dev,
+.devStart,
+.devExamples,
+.devTools,
+.helpPane {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-content: start;
+}
+.devCols,
+.devEndpoints {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr);
+}
+.devEndpoints {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.devEndpoints > div {
+  background: #f7f7fa;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px 8px;
+  min-width: 0;
+}
+.devEndpoints small,
+#mcpStatus {
+  color: #585967;
+  font-weight: 570;
+}
+.dev code,
+.dev pre {
+  font:
+    12.5px/1.7 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.dev .snippet {
+  background: #191c28;
+  color: #f6f7fd;
+  border-radius: 14px;
+  overflow: hidden;
+  min-width: 0;
+}
+.snippet > .between {
+  padding: 9px 16px;
+  font:
+    12px ui-monospace,
+    monospace;
+  background: #232736;
+  color: #ced3eb;
+}
+.snippet pre {
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  max-height: 340px;
+}
+.snippet button {
+  color: #fff;
+  background: #353c51;
+  border: none;
+  min-height: 30px;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+.dev button.copied {
+  background: #dbf7e6;
+  color: #11643a;
+}
+.devLang {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.devLang button {
+  font-size: 13px;
+  border: 0;
+  padding: 9px 13px;
+  background: #f6f6f8;
+  color: #565663;
+}
+.devLang button[aria-pressed='true'] {
+  background: #ffe9ed;
+  color: #bd1b35;
+}
+.devTools #toolResult {
+  margin: 0;
+  max-height: 290px;
+}
+.devTools #toolDescription {
+  min-height: 38px;
+}
+.devTools select {
+  width: 100%;
+}
+.helpAnswers {
+  max-height: 48dvh;
+  overflow: auto;
+}
+.helpPane details,
+.dev details {
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.helpPane summary,
+.dev summary {
+  padding: 15px 0;
+  font-weight: 620;
+  cursor: pointer;
+}
+.helpPane details p,
+.dev details p {
+  padding: 0 0 16px;
+}
+.helpPane input {
+  margin: 5px 0;
+}
+.dev a.red {
+  font-size: 13px;
+  font-weight: 630;
+}
+#voiceStrip button:disabled,
+#voiceStrip input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (max-width: 1150px) {
+  .devCols,
+  .devEndpoints {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .devLang button {
+    font-size: 12px;
+    padding: 9px 10px;
+  }
+  .dev .card {
+    padding: 15px;
+  }
+  .dev pre,
+  .dev code {
+    font-size: 12px;
+  }
+  .devEndpoints > div {
+    padding: 12px;
+  }
+  .devCols,
+  .dev {
+    gap: 13px;
+  }
+  .dev h2 {
+    font-size: 17px;
+  }
+  .helpPane button {
+    font-size: 12px;
   }
 }

@@ -46,3 +46,7 @@ The hosted function has different persistence and scheduling costs. These number
 The hosted browser showed all four groups, opened 16 individual case rows, promoted v2 and then restored v1 in the test workspace.
 
 ![Hosted Prompt lab after evaluation](prompt-lab.png)
+
+## Integration update
+
+The 21st automated test connects the MCP SDK to the server, discovers three tools, checks report values in separate teams and confirms key rotation denies access. A hosted SDK check matched the team attached to a newly issued test key across the MCP connection. In the browser, one Overview click started a run, the resulting workspace report showed one provider fallback, and a Hindi support answer produced Hindi voice captions. Navigating away and back preserved the mute setting.

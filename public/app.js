@@ -1,5 +1,6 @@
 import { makePoster } from './poster.js'
-import { bindVoice, disconnect, narrate } from './voice.js'
+import { developerPage, bindDevelopers } from './developers.js'
+import { bindVoice, disconnect, narrate, primeVoice } from './voice.js'
 const $ = (s) => document.querySelector(s)
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
@@ -19,6 +20,7 @@ const pages = {
   prompts: ['Prompt lab', 'layers'],
   teams: ['Teams & keys', 'users'],
   settings: ['Gateway settings', 'sliders-horizontal'],
+  developers: ['Developer guide', 'code-xml'],
 }
 let focusChat = false
 let state,
@@ -173,7 +175,7 @@ function overview() {
     errors = tr.filter((t) => t.status >= 400).length
   const hits = tr.filter((t) => t.cache === 'hit').length,
     eligible = tr.filter((t) => ['hit', 'miss'].includes(t.cache)).length
-  return `<section class="hero"><img src="rider.svg" alt=""><article><span class="overline">${icon('flask-conical')} Incident lab</span><h2>The ₹349 incident</h2><p>One missing order. A provider outage. Can your agent resolve it without refunding twice?</p><div class="line">${btn('Run incident', 'incident', 'play', 'primary')}${btn('How it works', 'guide', 'circle-help', 'ghost')}</div></article></section>
+  return `<section class="hero"><img src="rider.svg" alt=""><article><span class="overline">${icon('flask-conical')} Incident lab</span><h2>The ₹349 incident</h2><p>One missing order. A provider outage. Can your agent resolve it without refunding twice?</p><div class="line">${btn('Run incident', 'launch', 'play', 'primary')}${btn('How it works', 'guide', 'circle-help', 'ghost')}</div></article></section>
  <div class="between section"><h2>Gateway performance</h2><div class="segments">${btn('Sample day', 'sample', null, sample ? 'on' : '')}${btn('My traffic', 'actual', null, !sample ? 'on' : '')}</div></div>
  <div class="grid stats">${stat('activity', 'Requests', sample ? '12,860' : tr.length, sample ? '128 fallbacks' : tr.filter((t) => t.fallback).length + ' fallbacks', '#df3047', 0)}
  ${stat('timer', 'P95 latency', sample ? '842 ms' : pct(times, 0.95) + ' ms', 'P50 ' + (sample ? 412 : pct(times, 0.5)) + ' ms', '#7557da', 1)}
@@ -341,6 +343,7 @@ function bindIncident() {
     const field = $('#question'),
       message = field.value.trim()
     if (talking || !message) return
+    primeVoice()
     const order = selectedOrder,
       tid = state.t,
       threadLog = chatHistory
@@ -359,6 +362,7 @@ function bindIncident() {
     try {
       const res = await api('support', { order, message, history })
       if (tid !== state.t || threadLog !== chatHistory) return
+      if (page === 'incident') narrate(res.answer, true)
       threadLog.push({
         role: 'assistant',
         content: res.answer,
@@ -504,6 +508,7 @@ const renderers = {
   prompts,
   teams,
   settings,
+  developers: () => developerPage({ esc, btn, icon, team: c.name }),
   traces: () =>
     `<div class="card"><div class="between wrap"><div><h2>Request history</h2><p class="small">${state.pipe.queued} pending · ${state.pipe.dropped} dropped</p></div><div class="line"><select aria-label="Filter traces" id="filter">${['', 'agent', 'chat', 'eval', 'shadow', 'fallback', 'errors'].map((k) => `<option value="${k}" ${filter === k ? 'selected' : ''}>${k || 'All requests'}</option>`).join('')}</select>${btn('Refresh', 'refresh', 'refresh-cw')}</div></div>${table(state.traces.filter((t) => !filter || t.kind === filter || (filter === 'fallback' && t.fallback) || (filter === 'errors' && t.status >= 400)))}</div>`,
 }
@@ -523,13 +528,14 @@ function draw() {
       )
       .join(
         '',
-      )}</nav>${btn('Developer guide', 'docs', 'book-open', 'ghost muted')}<div class="identity"><span class="avatar">SU</span><div><b>Sandbox user</b><small>Workspace admin</small></div></div>`
+      )}</nav>${btn('Help & shortcuts', 'help', 'circle-help', 'ghost muted')}<div class="identity"><span class="avatar">SU</span><div><b>Sandbox user</b><small>Workspace admin</small></div></div>`
   $('header').innerHTML =
-    `<div class="line"><button id="menu" class="ghost" data-act="menu" aria-label="Menu">${icon('menu')}</button><span class="desktop">Switchboard</span>${icon('chevron-right')}<label class="selector">${icon('headset')}<span>${esc(c.name)}</span>${icon('chevron-down')}<select aria-label="Team" id="team">${state.teams.map((t) => `<option value="${t.id}" ${t.id === state.t ? 'selected' : ''}>${esc(t.config.name)}</option>`).join('')}<option value="manage">Manage teams…</option><option value="support">Open support chat…</option></select></label></div><div class="line">${tag('<i class="dot"></i>' + (state.live ? 'Live mode' : 'Simulator'), state.live ? 'good' : 'warn')}<i class="barline desktop"></i><button aria-label="Workspace help" data-act="guide" class="ghost">${icon('circle-help')}</button></div>`
+    `<div class="line"><button id="menu" class="ghost" data-act="menu" aria-label="Menu">${icon('menu')}</button><span class="desktop">Switchboard</span>${icon('chevron-right')}<label class="selector">${icon('headset')}<span>${esc(c.name)}</span>${icon('chevron-down')}<select aria-label="Team" id="team">${state.teams.map((t) => `<option value="${t.id}" ${t.id === state.t ? 'selected' : ''}>${esc(t.config.name)}</option>`).join('')}<option value="manage">Manage teams…</option><option value="support">Open support chat…</option></select></label></div><div class="line">${tag('<i class="dot"></i>' + (state.live ? 'Live mode' : 'Simulator'), state.live ? 'good' : 'warn')}<i class="barline desktop"></i><button aria-label="Workspace help" data-act="help" class="ghost">${icon('circle-help')}</button></div>`
   $('#main').innerHTML =
     `<div class="title between"><h1>${pages[page][0]}</h1>${page === 'overview' ? btn('Playground', 'play', 'square-terminal') : page === 'incident' ? '<div class="line">' + btn('Poster', 'poster', 'image') + btn('How it works', 'guide', 'circle-help', 'ghost desktop') + '</div>' : ''}</div>` +
     renderers[page]()
   icons()
+  if (page === 'developers') bindDevelopers(state.t)
   if (page === 'incident') {
     bindIncident()
     if (focusChat) {
@@ -569,11 +575,29 @@ async function switchTeam(k) {
 function showKey(r) {
   modal(
     'Copy this key now',
-    `<p>Only the hash is stored. This key grants access to the selected sandbox.</p><pre>${r.api_key}</pre>`,
+    `<p>Only the hash is stored. This key grants access to the selected sandbox.</p><pre id="newKey">${esc(r.api_key)}</pre><div class="line wrap">${btn('Copy key', 'copyKey', 'copy', 'primary')}${btn('Developer guide', 'developers', 'code-xml')}</div>`,
   )
 }
 async function act(a) {
   const [k, v] = a.split(':')
+  if (k === 'launch') {
+    // Stay inside this user gesture for audio. A hash visit alone never creates a run.
+    if (page !== 'incident') {
+      history.pushState(null, '', '#incident')
+      window.scrollTo(0, 0)
+      draw()
+    }
+    return act('execute')
+  }
+  if (k === 'copyKey') {
+    try {
+      await navigator.clipboard.writeText($('#newKey').textContent)
+      $('[data-act="copyKey"]').textContent = 'Copied'
+    } catch {
+      getSelection().selectAllChildren($('#newKey'))
+    }
+    return
+  }
   if (Object.hasOwn(pages, k)) {
     location.hash = k
     return
@@ -647,15 +671,53 @@ async function act(a) {
       'The ₹349 incident',
       `<div class="timeline">${step('shopping-bag', 'Choose an order', 'T-1042 is eligible for one refund. T-1043 has already been refunded.')}${step('route', 'Choose a failure', 'Drop the primary after lookup, lose the receipt after payment or run without faults.')}${step('repeat', 'Retry twice', 'The mock ledger must stay at ₹349. Reset the scenario for a fresh attempt.')}</div><p>Simulator mode uses scripted provider responses. The gateway rules and local ledger still execute.</p>${btn('Open incident lab', 'incident', 'play', 'primary section')}`,
     )
-  if (k === 'docs')
-    return modal(
-      'Developer guide',
-      `<p>Generate a sandbox key in Teams & keys. Use the same endpoint for plain text, streaming and tools.</p><pre>curl ${esc(location.origin)}/v1/chat/completions \\
- -H "Authorization: Bearer $TOMATO_KEY" \\
- -H "Content-Type: application/json" \\
- -H "X-Tomato-Chaos: fail-provider=groq" \\
- -d '{"model":"auto","stream":true,"messages":[{"role":"user","content":"Hi"}]}'</pre><p>Read-only MCP endpoint · /mcp<br>Use the current sandbox cookie for team reports.</p>`,
+  if (k === 'help') {
+    const faqs = [
+      [
+        'How do I run the refund demo?',
+        'Choose Run incident on Overview. The lab opens and starts once. Reset clears the mock ledger for this team. Retry twice tests duplicate protection.',
+      ],
+      [
+        'Why does it say duplicate prevented?',
+        'T-1042 keeps its first mock payment. Use Reset before repeating the outage. T-1043 is a previously paid example.',
+      ],
+      [
+        'How do I talk to support?',
+        'Customer support reads its replies aloud in English or Hindi. Ask Gemini starts the microphone with your permission. Stop mic ends capture. Voice off silences both channels and is remembered on this device. Use synthetic details only.',
+      ],
+      [
+        'Why is there no sound?',
+        'Check Voice on, your browser’s audio permission and the tab mute control. The mic is optional. If Gemini Live is unavailable, the browser can read updates using device speech.',
+      ],
+      [
+        'Where do I get a key or connect MCP?',
+        'Open Developer guide for examples and live read-only tools. A new team gets its own key. Rotating a key immediately revokes its previous value.',
+      ],
+      [
+        'What happens to my data?',
+        'The gateway masks common personal identifiers before routing text. Voice questions go to Gemini Live. This is a demo. Never enter real personal data, provider keys or payment details.',
+      ],
+      [
+        'What if a request fails?',
+        'Check Traces for attempts and budget errors. For a lost confirmation, verify the ledger first. The original mock payment may already exist.',
+      ],
+    ]
+    modal(
+      'Workspace help',
+      `<div class="helpPane"><label>Search help<input id="helpSearch" placeholder="Voice, refunds, keys, MCP…"></label><div class="helpAnswers">${faqs.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}<p id="noHelp" hidden>No results. Try “voice” or “keys”.</p></div><div class="line wrap">${btn('Incident lab', 'incident', 'flask-conical', 'primary')}${btn('Developer guide', 'developers', 'code-xml')}${btn('Traces', 'traces', 'activity')}</div></div>`,
     )
+    $('#helpSearch').oninput = (e) => {
+      const search = e.target.value.toLowerCase().trim()
+      let count = 0
+      document.querySelectorAll('.helpPane details').forEach((row) => {
+        row.hidden = !row.textContent.toLowerCase().includes(search)
+        row.open = !row.hidden && search.length > 1
+        if (!row.hidden) count++
+      })
+      $('#noHelp').hidden = count !== 0
+    }
+    return
+  }
   if (k === 'new')
     return modal(
       'Create team',
@@ -787,7 +849,7 @@ async function act(a) {
     $('.grid.half > :last-child')?.scrollIntoView({ block: 'start' })
 }
 document.addEventListener('click', async (e) => {
-  if (e.target.closest('nav a,.brand,#overlay'))
+  if (e.target.closest('nav a,.brand,#overlay,aside button'))
     document.body.classList.remove('open')
   const el = e.target.closest('[data-act]')
   if (!el || busy) return
@@ -833,7 +895,11 @@ document.addEventListener('change', (e) => {
     draw()
   }
 })
+$('dialog').addEventListener('close', () => {
+  if (!$('dialog').open) $('dialog').replaceChildren()
+})
 window.onhashchange = () => {
+  if ($('dialog').open) $('dialog').close()
   document.body.classList.remove('open')
   window.scrollTo(0, 0)
   refresh()

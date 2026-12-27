@@ -39,3 +39,7 @@ Start in the incident lab. Choose T-1042, Gemini and Provider outage. Run it, op
 The incident lab pairs a bilingual support conversation with an event stream. Actionable evidence includes a copyable redacted terminal, trace links and a separate mock payment ledger. The header team menu links directly to support and team management. A voice waveform follows playback. Microphone capture begins only after a separate choice. The console and support text work without voice.
 
 The poster dialog renders a preview and downloads a 1080 × 1350 PNG. The optional AI style input changes palette and decoration while keeping ledger totals intact. The prompt comparison highlights new instructions and shows improved and regressed cases for each provider after a full run.
+
+## Developer experience
+
+The Overview action starts a single run. Direct navigation opens the lab in its current state. Voice reads support replies and incident updates until switched off. The team menu links to support. Workspace help is searchable by topic. Developer guide provides current-origin endpoints, copyable client examples, a live read-only MCP explorer and troubleshooting instructions.
