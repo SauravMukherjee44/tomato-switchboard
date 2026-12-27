@@ -47,7 +47,7 @@ for (const f of [
       .replace("process.env.DB_PATH || 'data/tomato.sqlite'", "':memory:'")
   if (f === 'lib/gateway.js')
     s = s.replace("'./embedding.js'", "'./hosted-embedding.js'")
-  if (f === 'lib/agent.js')
+  if (f === 'lib/orders.js')
     s = s.replace(
       "new URL('../refund-evals.json', import.meta.url)",
       "'refund-evals.json'",

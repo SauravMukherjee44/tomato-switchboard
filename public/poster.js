@@ -47,13 +47,15 @@ export async function makePoster(run, style = 'day') {
   text(
     !run
       ? 'What if AI goes down?'
-      : run.prior
-        ? 'Duplicate stopped.'
-        : run.lost
-          ? 'Confirmation lost.'
-          : fail
-            ? 'Outage handled.'
-            : 'Refund complete.',
+      : run.decision
+        ? run.decision
+        : run.prior
+          ? 'Duplicate stopped.'
+          : run.lost
+            ? 'Confirmation lost.'
+            : fail
+              ? 'Outage handled.'
+              : 'Refund complete.',
     66,
     367,
     87,
@@ -119,7 +121,10 @@ export async function makePoster(run, style = 'day') {
   const rows = run
     ? [
         ['Provider route', run.steps.map((s) => s.provider).join('  →  ')],
-        ['New mock payment', run.prior ? '₹0' : '₹349'],
+        [
+          'New mock payment',
+          run.decision || run.prior ? '₹0' : '₹' + run.amount,
+        ],
         [
           'Gateway usage',
           run.steps.reduce((n, s) => n + s.tokens, 0) + ' tokens',

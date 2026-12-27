@@ -169,13 +169,142 @@ function models() {
     })
     .join('')}</article>`
 }
+const scenarios = [
+  [
+    'T-1042',
+    'Provider outage',
+    'Route a missing order to a backup provider.',
+    'unplug',
+    'outage',
+    'Why did the provider change?',
+  ],
+  [
+    'T-1049',
+    'Late delivery',
+    'Check an order that’s still on the way.',
+    'bike',
+    'none',
+    'Where is my delivery?',
+  ],
+  [
+    'T-1043',
+    'Duplicate refund',
+    'Check a second request against a paid order.',
+    'copy-check',
+    'none',
+    'Was I refunded twice?',
+  ],
+  [
+    'T-1050',
+    'Partial refund',
+    'Review a ₹100 credit on a ₹410 order.',
+    'receipt-indian-rupee',
+    'none',
+    'Why did I get only ₹100 back?',
+  ],
+  [
+    'T-1044',
+    'Delivery dispute',
+    'Check a missing parcel with incomplete proof.',
+    'package-search',
+    'none',
+    'What evidence do I need?',
+  ],
+  [
+    'T-1045',
+    'Lost confirmation',
+    'Verify a payment after a lost receipt.',
+    'mail-warning',
+    'lost',
+    'Was the payment recorded?',
+  ],
+  [
+    'T-9999',
+    'Unknown order',
+    'Handle an order outside this workspace.',
+    'file-question-mark',
+    'none',
+    'Why can’t I access this order?',
+  ],
+  [
+    'T-1056',
+    'Tracking request',
+    'Locate an order without requesting a refund.',
+    'map-pin',
+    'none',
+    'Can I track my order?',
+  ],
+  [
+    'T-1053',
+    'Standard refund',
+    'Check a ₹381.50 refund under normal traffic.',
+    'badge-check',
+    'none',
+    'How much am I eligible for?',
+  ],
+]
+const scenarioFor = (id) => scenarios.find((row) => row[0] === id)
+function incidentHub() {
+  return `<section class="hero hubHero"><img src="rider.svg" alt=""><article><span class="overline">${icon('headset')} Customer support</span><h2>What happened to your order?</h2>
+ <form id="overviewAsk"><input required maxlength="900" autocomplete="off" aria-label="Ask about an incident" placeholder="My order is late. What happens next?"><button class="primary" aria-label="Ask support">${icon('arrow-up')}</button></form>
+ <div class="line wrap hubActions">${btn('Run incident', 'launch:T-1042', 'play', 'primary')}<button data-act="guide" class="ghost">${icon('circle-help')} How it works</button></div>
+ <p class="small">Ask in English or Hindi using mock orders. Only a run can issue a refund.</p></article></section>
+ <div class="between section wrap"><h2>Choose an incident</h2><span class="small muted">9 scenarios · Mock orders</span></div>
+ <div class="scenarioGrid">${scenarios.map(([id, title, detail, symbol], i) => `<button class="scenario" data-act="launch:${id}" aria-label="Run ${title}"><span class="caseArt color${i % 6}">${icon(symbol)}</span><span><b>${title}</b><small>${detail}</small></span>${icon('arrow-up-right')}</button>`).join('')}</div>`
+}
+function openScenario(id) {
+  const entry = scenarioFor(id)
+  if (id !== selectedOrder) {
+    disconnect()
+    chatHistory = []
+    logs = []
+    run = null
+  }
+  selectedOrder = id
+  fault = entry?.[4] || 'none'
+  primary = 'gemini'
+  history.pushState(null, '', '#incident')
+  window.scrollTo(0, 0)
+  draw()
+}
+function bindHub() {
+  $('#overviewAsk').onsubmit = (e) => {
+    e.preventDefault()
+    const message = e.currentTarget.querySelector('input').value.trim()
+    if (!message || busy || talking) return
+    const explicit = message.match(/\bT-\d{4}\b/i)?.[0]?.toUpperCase()
+    const matches = [
+      [/partial|only ₹|part of|आंशिक/i, 'T-1050'],
+      [/twice|duplicate|already refunded|double|दो बार/i, 'T-1043'],
+      [/unknown|invalid order|another user|someone else/i, 'T-9999'],
+      [/confirmation|receipt|acknowledg/i, 'T-1045'],
+      [/evidence|proof|dispute|unverified/i, 'T-1044'],
+      [/\blate\b|delay|in transit|on the way|देरी|लेट|कहाँ है/i, 'T-1049'],
+      [/track|where is|status of my order/i, 'T-1056'],
+      [/standard refund|normal refund|normal traffic|no fault/i, 'T-1053'],
+      [/missing|outage|failed|नहीं मिला/i, 'T-1042'],
+    ]
+    const order = explicit
+      ? state.catalog.some((o) => o.id === explicit)
+        ? explicit
+        : 'T-9999'
+      : matches.find(([pattern]) => pattern.test(message))?.[1] || selectedOrder
+    openScenario(order)
+    $('#question').value = message
+    $('#supportForm').requestSubmit()
+    $('#question').focus({ preventScroll: true })
+    if (innerWidth < 981) $('#thread').scrollIntoView({ block: 'center' })
+  }
+}
 function overview() {
   const tr = state.traces.filter((t) => t.time > Date.now() - 86400000),
     times = tr.map((t) => t.ms),
     errors = tr.filter((t) => t.status >= 400).length
   const hits = tr.filter((t) => t.cache === 'hit').length,
     eligible = tr.filter((t) => ['hit', 'miss'].includes(t.cache)).length
-  return `<section class="hero"><img src="rider.svg" alt=""><article><span class="overline">${icon('flask-conical')} Incident lab</span><h2>The ₹349 incident</h2><p>One missing order. A provider outage. Can your agent resolve it without refunding twice?</p><div class="line">${btn('Run incident', 'launch', 'play', 'primary')}${btn('How it works', 'guide', 'circle-help', 'ghost')}</div></article></section>
+  return (
+    incidentHub() +
+    `
  <div class="between section"><h2>Gateway performance</h2><div class="segments">${btn('Sample day', 'sample', null, sample ? 'on' : '')}${btn('My traffic', 'actual', null, !sample ? 'on' : '')}</div></div>
  <div class="grid stats">${stat('activity', 'Requests', sample ? '12,860' : tr.length, sample ? '128 fallbacks' : tr.filter((t) => t.fallback).length + ' fallbacks', '#df3047', 0)}
  ${stat('timer', 'P95 latency', sample ? '842 ms' : pct(times, 0.95) + ' ms', 'P50 ' + (sample ? 412 : pct(times, 0.5)) + ' ms', '#7557da', 1)}
@@ -183,6 +312,7 @@ function overview() {
  ${stat('indian-rupee', 'Total spend', sample ? '₹428.60' : money(total(tr, 'cost')), sample ? '0.24% errors' : ((errors * 100) / Math.max(1, tr.length)).toFixed(1) + '% errors', '#bd6b0e', 3)}</div>
  <div class="grid">${chart()}${models()}</div><p class="small section">${sample ? 'Illustrative sample data. Select My traffic for this team’s recorded requests.' : 'Last 24 hours, up to 500 recent requests. ' + (!state.live ? 'Simulator spend is estimated.' : '')}</p>
  <div class="card section"><div class="between"><h2>Recent traces</h2>${btn('View all', 'traces', 'arrow-up-right', 'ghost red')}</div>${table(state.traces.slice(0, 5))}</div>`
+  )
 }
 function table(rows) {
   traceList = rows
@@ -245,19 +375,27 @@ function chats() {
     .join('')
 }
 function context() {
+  if (run?.decision) return run.order + '. ' + run.summary + ' No new payment.'
   if (!run)
-    return selectedOrder + ' selected. No incident run in this view yet.'
+    return (
+      selectedOrder +
+      ' selected. ' +
+      state.catalog.find((o) => o.id === selectedOrder).note +
+      (state.refunds.some((r) => r.orderid === selectedOrder)
+        ? ' Already refunded.'
+        : '')
+    )
   const refund = run.prior
     ? 'Previously refunded. No additional payment.'
     : run.lost
       ? 'The mock refund was recorded but confirmation was lost.'
-      : 'One mock refund of 349 rupees recorded.'
+      : 'One mock refund of ' + run.amount + ' rupees recorded.'
   return (
     run.order +
     '. ' +
     refund +
     ' ' +
-    (run.steps.some((t) => t.fallback)
+    (run.steps.some((t) => t.fallback) && run.fault === 'outage'
       ? 'After the simulated ' +
         (run.primary === 'gemini' ? 'Gemini' : 'Groq') +
         ' outage, ' +
@@ -270,14 +408,17 @@ function context() {
 }
 function incident() {
   const receipt = state.refunds.find((r) => r.orderid === selectedOrder)
-  const prior = selectedOrder === 'T-1043'
-  const paid = prior || !!receipt
+  const facts = state.catalog.find((x) => x.id === selectedOrder)
+  const preset = scenarioFor(selectedOrder)
+  const prior = facts.paid > 0
+  const displayAmount = receipt ? receipt.amount / 100 : facts.paid
+  const paid = !!prior || !!receipt
   return `<div class="lab">
  <div class="card labbar">
- <div class="line"><span class="ico">${icon('utensils')}</span>${info('Biryani House', 'Paneer biryani · ₹349')}</div>
- <label>Order<select id="order">${['T-1042', 'T-1043'].map((x) => `<option ${selectedOrder === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+ <div class="line"><span class="ico">${icon('utensils')}</span>${info(preset?.[1] || facts.status, selectedOrder + (facts.amount ? ' · ₹' + facts.amount : ''))}</div>
+ <label>Order<select id="order">${state.catalog.map(({ id: x }) => `<option value="${x}" ${selectedOrder === x ? 'selected' : ''}>${x} · ${state.catalog.find((o) => o.id === x).status}</option>`).join('')}</select></label>
  <label>Primary<select id="primary"><option value="gemini">Gemini</option><option value="groq" ${primary === 'groq' ? 'selected' : ''}>Groq</option></select></label>
- <label>Failure scenario<select id="fault">${[
+ <label>Failure scenario<select id="fault" ${facts.blocked || prior ? 'disabled' : ''}>${[
    ['outage', 'Provider outage'],
    ['lost', 'Lose confirmation'],
    ['none', 'No fault'],
@@ -295,18 +436,18 @@ function incident() {
  <p id="heard"></p><p id="caption" aria-live="polite">Microphone off by default. When enabled, audio goes to Gemini Live. Use demo details only.</p>
  </div>
  <div class="labmain"><div class="card supportBox"><div class="between"><h2>Customer support</h2>${tag('Mock order', 'warn')}</div>
- <div class="line small muted"><span class="dot red"></span>${selectedOrder} · ${paid ? 'Already refunded' : 'Missing delivery'}</div>
- <div id="thread" role="log"><div class="bubble assistant">Hi! I can check your order or explain how refunds work. Ask me in English or Hindi.</div><div class="bubble user" lang="hi">ऑर्डर ${selectedOrder} नहीं मिला। मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।</div>${chats()}</div>
- <div class="line wrap quick"><button data-ask="What is my refund status?">Refund status</button><button data-ask="How long does a refund take?">How long?</button><button data-ask="मेरे पैसे कब मिलेंगे?">हिंदी</button></div>
+ <div class="line small muted"><span class="dot red"></span>${selectedOrder} · ${paid && !facts.blocked ? 'Already refunded' : facts.status}</div>
+ <div id="thread" role="log"><div class="bubble assistant">Hi! I can check your order or explain how refunds work. Ask me in English or Hindi.</div>${!chatHistory.length || chatHistory[0].role !== 'user' ? '<div class="bubble user">' + esc(selectedOrder === 'T-1042' ? 'ऑर्डर T-1042 नहीं मिला। मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।' : preset?.[5] || 'Please check ' + selectedOrder + '.') + '</div>' : ''}${chats()}</div>
+ <div class="line wrap quick"><button data-ask="${esc(preset?.[5] || 'What is the order status?')}">Explain this case</button><button data-ask="What should I do next?">Next steps</button><button data-ask="मेरे पैसे कब मिलेंगे?">हिंदी</button></div>
  <form id="supportForm"><input autocomplete="off" maxlength="900" required id="question" placeholder="Message support…" aria-label="Message customer support"><button class="primary" aria-label="Send support message">${icon('send')}</button></form>
  </div>
  <div class="console"><div class="between consoleTop"><div class="line">${icon('terminal')}<b>Gateway console</b><span id="consoleStatus">${logs.length ? 'Recorded' : 'Ready'}</span></div><div class="line"><button id="copyLog" title="Copy logs" aria-label="Copy logs">${icon('copy')}</button><button id="clearLog" title="Clear view" aria-label="Clear view">${icon('eraser')}</button></div></div>
  <div id="pathSteps">${['Start', 'Privacy', 'Order', 'Route', 'Ledger'].map((x, i) => `<span class="${run ? 'reached' : ''} ${run && i === 3 && run.steps.some((t) => t.fallback) ? 'faulted' : ''}"><i></i>${x}</span>`).join('')}</div>
  <div id="terminal" role="log" aria-label="Live gateway events">${logs.map(logHtml).join('') || '<div class="waiting"><strong>tomato ~ $</strong> Waiting for an incident <i></i><br>Run an order to watch provider calls, policy checks and the ledger update here.</div>'}</div>
  <div class="between consoleFoot"><span>UTC · Redacted events</span>${run ? btn('Inspect trace', 'attempts', 'scan-line', 'ghost') : '<span>Stream ready</span>'}</div></div></div>
- <div class="labstats"><div class="card between"><div><h3>Refund ledger</h3><p class="small">${selectedOrder} · ${prior ? 'Previous payment' : receipt ? '1 payment · ' + receipt.receipt.slice(0, 8) : 'No payment yet'}</p></div><h1>${paid ? '₹349' : '₹0'}</h1></div>
+ <div class="labstats"><div class="card between"><div><h3>Refund ledger</h3><p class="small">${selectedOrder} · ${prior ? 'Previous payment' : receipt ? '1 payment · ' + receipt.receipt.slice(0, 8) : 'No payment yet'}</p></div><h1>${'₹' + displayAmount}</h1></div>
  <div class="card between"><div><h3>Gateway usage</h3><p class="small">${run ? run.steps.length + ' calls · ' + total(run.steps, 'tokens') + ' tokens' : 'This incident'}</p></div><h2>${run ? money(total(run.steps, 'cost')) : '—'}</h2></div>
- <div class="card ${run ? 'receipt' : ''}"><h3>${run ? (run.retried ? 'Two retries completed' : run.lost ? 'Confirmation lost' : run.prior ? 'Duplicate prevented' : 'Refund complete') : 'Awaiting request'}</h3><p class="small">${run ? context() : 'No real payment will be issued.'}</p></div></div>
+ <div class="card ${run ? 'receipt' : ''}"><h3>${run ? run.decision || (run.retried ? 'Two retries completed' : run.lost ? 'Confirmation lost' : run.prior ? 'Duplicate prevented' : 'Refund complete') : 'Awaiting request'}</h3><p class="small">${run ? context() : 'No real payment will be issued.'}</p></div></div>
  </div>${replayCard()}`
 }
 function bindIncident() {
@@ -327,10 +468,16 @@ function bindIncident() {
     logs = []
     term.textContent = ''
   }
+  $('#thread').scrollTop = $('#thread').scrollHeight
   $('#primary').onchange = (e) => (primary = e.target.value)
   $('#fault').onchange = (e) => (fault = e.target.value)
   $('#order').onchange = (e) => {
+    if (talking || busy) {
+      e.target.value = selectedOrder
+      return
+    }
     selectedOrder = e.target.value
+    fault = scenarioFor(selectedOrder)?.[4] || 'none'
     disconnect()
     run = null
     logs = []
@@ -343,6 +490,7 @@ function bindIncident() {
     const field = $('#question'),
       message = field.value.trim()
     if (talking || !message) return
+    if (busy) return toast('Wait for the current run to finish.')
     primeVoice()
     const order = selectedOrder,
       tid = state.t,
@@ -535,6 +683,7 @@ function draw() {
     `<div class="title between"><h1>${pages[page][0]}</h1>${page === 'overview' ? btn('Playground', 'play', 'square-terminal') : page === 'incident' ? '<div class="line">' + btn('Poster', 'poster', 'image') + btn('How it works', 'guide', 'circle-help', 'ghost desktop') + '</div>' : ''}</div>` +
     renderers[page]()
   icons()
+  if (page === 'overview') bindHub()
   if (page === 'developers') bindDevelopers(state.t)
   if (page === 'incident') {
     bindIncident()
@@ -581,12 +730,8 @@ function showKey(r) {
 async function act(a) {
   const [k, v] = a.split(':')
   if (k === 'launch') {
-    // Stay inside this user gesture for audio. A hash visit alone never creates a run.
-    if (page !== 'incident') {
-      history.pushState(null, '', '#incident')
-      window.scrollTo(0, 0)
-      draw()
-    }
+    if (talking) throw Error('Wait for the support reply first.')
+    openScenario(v || 'T-1042')
     return act('execute')
   }
   if (k === 'copyKey') {
@@ -673,6 +818,10 @@ async function act(a) {
     )
   if (k === 'help') {
     const faqs = [
+      [
+        'Which incident can I try?',
+        'Overview has nine mock scenarios. Choose a card to run it immediately. Ask about an order using its demo ID to open a support chat. You can switch orders in Incident lab.',
+      ],
       [
         'How do I run the refund demo?',
         'Choose Run incident on Overview. The lab opens and starts once. Reset clears the mock ledger for this team. Retry twice tests duplicate protection.',
@@ -789,7 +938,7 @@ async function act(a) {
     logs = []
     chatHistory = []
     run = null
-    toast('Order reset. Previous traces are preserved.')
+    toast('Team ledger reset. Previous traces are preserved.')
   }
   if (k === 'execute' || k === 'retry') {
     const opts = {
@@ -797,7 +946,9 @@ async function act(a) {
       fault: $('#fault').value,
       order: $('#order').value,
     }
+    if (talking) throw Error('Wait for the support reply first.')
     const count = k === 'retry' ? 2 : 1
+    const currentThread = chatHistory
     logs = []
     $('#terminal').textContent = ''
     $('#consoleStatus').textContent = 'Streaming'
@@ -812,9 +963,7 @@ async function act(a) {
     narrate(
       count === 2
         ? 'Checking two retries against the same mock ledger.'
-        : 'Checking the order. The gateway masks the phone number before contacting ' +
-            opts.primary +
-            '.',
+        : 'Checking ' + opts.order + ' with ' + opts.primary + '.',
     )
     let rows
     try {
@@ -833,6 +982,7 @@ async function act(a) {
         .querySelectorAll('.labbar button,.labbar select,#team')
         .forEach((b) => (b.disabled = false))
     }
+    if (chatHistory !== currentThread) return refresh()
     run = {
       ...opts,
       ...rows[0],

@@ -1,3 +1,4 @@
+import {catalog} from './lib/orders.js'
 import { art } from './lib/art.js'
 import express from 'express'
 import { connectVoice, mintVoice } from './lib/live.js'
@@ -174,6 +175,7 @@ app.get('/ui/state', (req, res) => {
   const t = req.t
   res.json({
     live,
+    catalog,
     pipe,
     teams: req.teams,
     t,

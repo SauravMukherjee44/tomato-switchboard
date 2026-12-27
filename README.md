@@ -12,6 +12,22 @@ Switchboard is an OpenAI-compatible gateway for the teams in the India AI Open *
 
 The gateway handles inference. The reference agent validates the model's tool requests and writes a server-controlled amount to a unique team and order ledger entry. Voice and read-only reporting run separately. See [data model](ARCHITECTURE.md#data-model), [deployment](ARCHITECTURE.md#netlify-deployment) and [failure handling](ARCHITECTURE.md#walkthrough-notes).
 
+## Choose a support incident
+
+[Overview](https://tomato-switchboard.netlify.app/#overview) offers nine one-click scenarios. Each card starts a run in Incident lab. You can also type a question, for example “Why did I only get ₹100 for T-1050?” The lab selects the demo order, sends the question to support and keeps the conversation open for follow-ups. Typing a question leaves the ledger unchanged. Use **Run incident** to execute a scenario. The selector lets you change the order if keyword matching picks a different example.
+
+| Scenario | Demo order | What to check |
+|---|---|---|
+| Provider outage | T-1042 | Fallback after lookup, one ₹349 refund |
+| Late delivery | T-1049 | In transit, check progress |
+| Duplicate refund | T-1043 | A previous payment prevents a second credit |
+| Partial refund | T-1050 | ₹100 previously paid, remaining balance requires review |
+| Delivery dispute | T-1044 | Support needs evidence |
+| Lost confirmation | T-1045 | Check the ₹259 ledger entry after losing confirmation |
+| Unknown order | T-9999 | Unavailable in this workspace |
+| Tracking request | T-1056 | Tracking only, zero additional payments |
+| Standard refund | T-1053 | Verified missing delivery, ₹381.50 mock credit |
+
 ## Try it in two minutes
 
 1. On [Overview](https://tomato-switchboard.netlify.app/), select **Run incident** once. It opens Incident lab and starts the run. The default is T-1042 with a simulated Gemini outage. For a fresh run after payment, reset the order in the lab. Opening the lab directly does not start a request. The terminal shows policy checks, tool calls, injected failure, fallback and ledger events as they arrive.
@@ -110,7 +126,7 @@ For troubleshooting, open **Help & shortcuts** or **Integration notes** in the g
 
 [View the release checks and benchmark](evidence/README.md)
 
-**Automated checks.** 21 local tests passed including MCP discovery and team isolation, streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
+**Automated checks.** 22 local tests passed including MCP discovery and team isolation, streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
 
 **Repeat the deployment checks.** Run this against your own local instance or hosted copy with evaluation hooks enabled. It creates fresh sandboxes and rotates a disposable test key. The optional inference flag makes two potentially billable requests, one through each failure direction.
 

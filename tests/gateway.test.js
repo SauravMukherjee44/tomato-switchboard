@@ -300,3 +300,36 @@ test('MCP client can list and call read-only tools, and a bearer key isolates te
     await client.close()
   }
 })
+
+test('review, tracking and denied incidents cannot pay, eligible amounts come from fixtures', async () => {
+  const session = await request('/ui/state')
+  const headers = { cookie: session.headers.get('set-cookie').split(';')[0] }
+  const check = async (order) =>
+    (
+      await request(
+        '/ui/incident',
+        { order, primary: 'gemini', fault: 'none' },
+        headers,
+      )
+    ).json()
+  for (const [order, decision] of Object.entries({
+    'T-1049': 'In transit',
+    'T-1044': 'Proof needed',
+    'T-1050': 'Partial refund',
+    'T-1056': 'Tracking only',
+    'T-9999': 'Unavailable',
+    'T-1048': 'Unavailable',
+  })) {
+    const result = await check(order)
+    assert.equal(result.decision, decision)
+    assert.equal(result.steps.length, 1)
+    assert.equal(result.amount, 0)
+  }
+  assert.equal((await check('T-1043')).prior, true)
+  const status = async () =>
+    (await (await request('/ui/state', null, headers)).json()).refunds
+  assert.equal((await status()).length, 0)
+  assert.equal((await check('T-1053')).receipt.amount, 38150)
+  assert.equal((await check('T-1053')).prior, true)
+  assert.equal((await status()).length, 1)
+})
