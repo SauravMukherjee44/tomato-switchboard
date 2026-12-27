@@ -1,0 +1,190 @@
+const $=s=>document.querySelector(s)
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const icon=s=>`<i data-lucide="${s}"></i>`
+const icons=()=>lucide.createIcons()
+const btn=(label,act,i,cls='')=>`<button class="${cls}" data-act="${act}">${i?icon(i):''}${label}</button>`
+const tag=(s,c='')=>`<span class="tag ${c}">${s}</span>`
+const money=n=>'₹'+Number(n).toFixed(n>1?2:4)
+const info=(title,text)=>`<div><b>${title}</b><p class="small">${text}</p></div>`
+const pages={overview:['Overview','layout-dashboard'],incident:['Incident lab','flask-conical'],play:['Playground','square-terminal'],traces:['Traces','activity'],prompts:['Prompt lab','layers'],teams:['Teams & keys','users'],settings:['Gateway settings','sliders-horizontal']}
+let state,page,team,c,run,answer,sample,metric='requests',filter='',timer,busy=false,traceList=[]
+async function api(path,data){
+ const r=await fetch('/ui/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json','x-team':localStorage.getItem('team')||''},body:data?JSON.stringify(data):null})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error.message.replaceAll('_',' '))
+ return result
+}
+function toast(text){$('#toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',4000)}
+function modal(title,content){$('dialog').innerHTML=`<div class="between cardtop"><h2>${title}</h2><button data-act="close" class="ghost" aria-label="Close">${icon('x')}</button></div>${content}`;$('dialog').showModal();icons()}
+function empty(i,title,p,action=''){return `<div class="empty">${icon(i)}<h3>${title}</h3><p>${p}</p>${action}</div>`}
+const pct=(arr,p)=>[...arr].sort((a,b)=>a-b)[Math.ceil(arr.length*p)-1]||0
+const total=(arr,k)=>arr.reduce((n,v)=>n+v[k],0)
+function path(a,w,h,max=Math.max(...a,1)){
+ const x=i=>i*w/(a.length-1),y=i=>h-((a[i]||0)/max*h)
+ return 'M0 '+y(0)+a.slice(1).map((_,j)=>{const m=(x(j)+x(j+1))/2;return ' C'+m+' '+y(j)+' '+m+' '+y(j+1)+' '+x(j+1)+' '+y(j+1)}).join('')
+}
+const series=[12,18,15,24,16,23,20,28,21,27,35,32,29,42,36,41,31,38,26,35,43,40,48,42]
+function stat(i,label,value,detail,color,index){
+ const a=series.slice(index,index+15).map((x,j)=>x+(j*index%7)*2),d=path(a,96,36)
+ return `<article class="card"><div class="label"><span class="ico" style="color:${color};background:${color}12">${icon(i)}</span>${label}</div><div class="metric">${value}</div><small class="muted">${detail}</small>${sample?`<svg class="spark" viewBox="0 0 96 42"><defs><linearGradient id="s${index}" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".17"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${d} L96 42H0Z" fill="url(#s${index})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2"/></svg>`:''}</article>`
+}
+function chart(){
+ const now=Date.now(),w=492,h=165
+ const a=sample?series.map(n=>n*19):Array.from({length:24},(_,i)=>state.traces.filter(t=>Math.floor((now-t.time)/3600000)===23-i).length)
+ const b=sample?series.map((n,i)=>Math.round(n*8+Math.sin(i)*61)):a.map((n,i)=>state.traces.filter(t=>t.fallback&&Math.floor((now-t.time)/3600000)===23-i).length)
+ const max=Math.max(4,Math.ceil(Math.max(...a)/4)*4)
+ const lines=metric==='requests'?[a,b]:[b]
+ const keys=sample?['Primary route','Fallback']:['Requests','Fallback']
+ const colors=['#e8364d','#6657dd']
+ return `<article class="card"><div class="between cardtop"><h2>Request traffic</h2><div class="segments">${['requests','fallback'].map((x,i)=>btn(i?'Fallback':'All traffic',x,null,metric===x?'on':'')).join('')}</div></div>
+ <div class="line legend">${keys.map((k,i)=>`<span><i class="dot" style="color:${colors[i]}"></i>${k}</span>`).join('')}<span style="margin-left:auto" class="muted">24 hours</span></div>
+ <svg class="chart" role="img" aria-label="Hourly traffic over 24 hours" viewBox="0 0 545 208" style="margin-top:12px"><g transform="translate(36,12)">
+ ${[0,1,2,3,4].map(i=>`<path d="M0 ${i*h/4}H${w}" stroke="#e5e6ec" stroke-dasharray="4 4"/><text x="-9" y="${i*h/4+4}" text-anchor="end">${max*(4-i)/4}</text>`).join('')}
+ ${lines.map((v,j)=>{const d=path(v,w,h,max),col=colors[lines.length===1?1:j];return `<defs><linearGradient id="g${j}" x2="0" y2="1"><stop stop-color="${col}" stop-opacity=".18"/><stop offset="1" stop-color="${col}" stop-opacity=".01"/></linearGradient></defs><path d="${d} L${w} ${h}H0Z" fill="url(#g${j})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.6"/>`}).join('')}
+ ${[0,4,8,12,16,20,23].map(i=>`<text x="${i*w/23}" y="189" text-anchor="middle">${i===23?'Now':(23-i)+'h ago'}</text>`).join('')}</g></svg></article>`
+}
+function models(){
+ return `<article class="card"><div class="between"><h2>Providers</h2>${btn('Manage','settings','settings-2','ghost muted small')}</div>${state.providers.map(({p,model,latency,until},i)=>{
+ const count=state.traces.filter(t=>t.provider===p).length,n=sample?[63,37][i]:Math.round(count/Math.max(1,state.traces.length)*100)
+ return `<div class="row"><div class="between"><div class="line"><span class="model ${i?'blue':''}">${icon(i?'sparkle':'aperture')}</span>${info(i?'Google Gemini':'OpenAI',esc(model))}</div>${tag(sample?['384 ms','512 ms'][i]:until>Date.now()?'Circuit open':latency?latency+' ms':'Idle',until>Date.now()&&!sample?'bad':sample||latency?'good':'')}</div><div class="track"><i style="width:${n}%;background:${i?'#7164df':'#e83b50'}"></i></div><div class="between small muted"><span>${sample?['8,101','4,759'][i]:count} requests</span><b>${n}%</b></div></div>`}).join('')}</article>`
+}
+function overview(){
+ const tr=state.traces.filter(t=>t.time>Date.now()-86400000),times=tr.map(t=>t.ms),errors=tr.filter(t=>t.status>=400).length
+ const hits=tr.filter(t=>t.cache==='hit').length,eligible=tr.filter(t=>['hit','miss'].includes(t.cache)).length
+ return `<section class="hero"><img src="rider.svg" alt=""><article><span class="overline">${icon('flask-conical')} Incident lab</span><h2>The ₹349 incident</h2><p>One missing order. A provider outage. Can your agent resolve it without refunding twice?</p><div class="line">${btn('Run incident','incident','play','primary')}${btn('How it works','guide','circle-help','ghost')}</div></article></section>
+ <div class="between section"><h2>Gateway performance</h2><div class="segments">${btn('Sample day','sample',null,sample?'on':'')}${btn('My traffic','actual',null,!sample?'on':'')}</div></div>
+ <div class="grid stats">${stat('activity','Requests',sample?'12,860':tr.length,sample?'128 fallbacks':tr.filter(t=>t.fallback).length+' fallbacks','#df3047',0)}
+ ${stat('timer','P95 latency',sample?'842 ms':pct(times,.95)+' ms','P50 '+(sample?412:pct(times,.5))+' ms','#7557da',1)}
+ ${stat('database','Cache hit rate',sample?'38.6%':eligible?(100*hits/eligible).toFixed(1)+'%':'—',sample?'1,940 hits':hits+' hits','#098363',2)}
+ ${stat('indian-rupee','Total spend',sample?'₹428.60':money(total(tr,'cost')),sample?'0.24% errors':(errors*100/Math.max(1,tr.length)).toFixed(1)+'% errors','#bd6b0e',3)}</div>
+ <div class="grid">${chart()}${models()}</div><p class="small section">${sample?'Illustrative sample data. Select My traffic for this team’s recorded requests.':'Last 24 hours, up to 500 recent requests. '+(!state.live?'Simulator spend is estimated.':'')}</p>
+ <div class="card section"><div class="between"><h2>Recent traces</h2>${btn('View all','traces','arrow-up-right','ghost red')}</div>${table(state.traces.slice(0,5))}</div>`
+}
+function table(rows){
+ traceList=rows
+ if(!rows.length)return empty('activity','No matching traces','Run a request to inspect routing, usage and policy decisions.',btn('Open playground','play','terminal'))
+ return `<div class="scroll section"><table><thead><tr>${['Time','Request','Provider','Cache','Latency','Tokens','Cost','Status'].map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.map((t,i)=>`<tr data-act="trace:${i}"><td>${new Date(t.time).toLocaleTimeString()}</td><td><button class="ghost red">${t.kind} · ${t.id.slice(0,5)}</button></td><td>${t.provider||'—'} ${t.fallback?tag('Fallback','warn'):''}</td><td>${t.cache}</td><td>${t.ms} ms</td><td>${t.tokens}</td><td>${money(t.cost)}</td><td>${tag(t.status,t.status===200?'good':'bad')}</td></tr>`).join('')}</tbody></table></div>`
+}
+function step(i,title,body,bad=false){return `<div class="step"><span class="ico" style="background:${bad?'#fff1de':'#ebf8f2'};color:${bad?'#9b5504':'#137b5a'}">${icon(i)}</span><div><b>${title}</b><p>${body}</p></div></div>`}
+function incident(){
+ const receipt=state.refunds.find(r=>r.orderid==='T-1042')
+ return `<div class="grid half"><div class="stack"><div class="card stack"><div class="between"><h2>Customer support</h2>${tag('Mock order','warn')}</div>
+ <div class="soft between"><div class="line"><span class="ico">${icon('utensils')}</span>${info('Biryani House','Paneer biryani × 1')}</div><strong>₹349</strong></div>
+ <label>Order<select id="order"><option>T-1042</option><option ${run?.order==='T-1043'?'selected':''}>T-1043</option></select></label><div class="chat" lang="hi">ऑर्डर <span id="oid">${run?.order||'T-1042'}</span> नहीं मिला। मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।</div>
+ <small class="muted">T-1042 is eligible. T-1043 was already refunded. The phone number is a synthetic test input.</small>
+ <div class="grid half" style="margin:0"><label>Primary provider<select id="primary"><option value="openai">OpenAI</option><option value="gemini" ${run?.primary==='gemini'?'selected':''}>Gemini</option></select></label><label>Failure scenario<select id="fault">${[['outage','Provider outage'],['lost','Lose confirmation'],['none','No fault']].map(([k,n])=>`<option value="${k}" ${run?.fault===k?'selected':''}>${n}</option>`).join('')}</select></label></div>
+ <div class="line wrap">${btn('Run incident','execute','play','primary')}${btn('Retry twice','retry','rotate-cw')}${btn('Reset','reset','refresh-ccw','ghost')}</div></div>
+ <div class="card between"><div><h2>Refund ledger</h2><p class="small">T-1042 · ${receipt?'1 payment · '+receipt.receipt.slice(0,10):'No payment yet'}</p></div><h1>${receipt?'₹349':'₹0'}</h1></div></div>
+ <div class="card"><div class="between"><h2>Request journey</h2>${tag('v'+(run?.version||c.active))}</div>
+ ${run?`<div class="timeline">${step('shield-check','Phone number redacted','ऑर्डर '+run.order+' · [PHONE]')}${step('database','Order lookup',run.order+' · '+(run.prior?'Previously refunded':'Verified missing delivery'))}
+ ${run.steps.flatMap(t=>t.attempts).map(a=>step(a.reason?'alert-triangle':'route',a.p+' · '+(a.reason||'Response received'),a.reason?'Provider attempt skipped or failed':a.tokens+' tokens · '+a.ms+' ms · '+money(a.cost),!!a.reason)).join('')}
+ ${step('receipt',run.lost?'Confirmation lost':run.prior?'Duplicate prevented':'Mock refund recorded',run.lost?'Check the committed ledger, then retry.':run.prior?'₹0 additional payment':'₹349 returned once',run.lost)}</div>
+ <div class="receipt section"><b>${run.retried?'Two retries completed':run.lost?'Receipt withheld from agent':run.prior?'Already refunded':'Refund complete'}</b><p class="small">${run.order} · ${run.steps.length} gateway calls · ${money(total(run.steps,'cost'))}</p></div>${btn('Inspect attempts','attempts','scan-line','section wide')}`:empty('route','Ready to trace','Run the incident to see masking, tool calls, provider selection and the final ledger entry.')}</div></div>`
+}
+function play(){
+ return `<div class="grid half"><div class="card stack"><h2>Send a request</h2><label>Model<select id="model"><option value="auto">Auto · ${c.policy}</option><option>openai</option><option>gemini</option></select></label><label>Force failure<select id="chaos"><option value="">None</option><option>openai</option><option>gemini</option></select></label><label>Message<textarea id="message">${esc(answer?.msg||'How long do refunds take?')}</textarea></label><div class="line wrap">${btn('Paraphrase','paraphrase','repeat-2')}${btn('Hindi PII','hindi','languages')}</div>${btn('Send request','send','send','primary')}</div><div class="card"><h2>Response</h2>${answer?`<p class="soft section break">${esc(answer.result.choices[0].message.content)}</p><div class="timeline">${step('route',answer.trace.provider,answer.trace.ms+' ms · '+answer.trace.tokens+' tokens · '+money(answer.trace.cost))}${step('shield','Masked fields',answer.trace.redactions.join(', ')||'None')}${step('database','Cache · '+answer.trace.cache,answer.trace.similarity?'Similarity '+answer.trace.similarity.toFixed(3):'Threshold '+c.threshold)}</div>${btn('View trace','answer','activity','wide section')}`:empty('messages-square','Awaiting request','Try a policy question and then its paraphrase.')}</div></div>`
+}
+function prompts(){
+ return `<div class="card stack"><div class="between wrap"><h2>refund_resolution</h2>${btn(state.progress===null?'Run 64 cases':state.progress+' / 64 complete','eval','play','primary')}</div><p>Compare both versions on two providers using 16 synthetic order cases per combination. Each run tests the proposed decision and reason. No payments are made.</p><div class="grid half">${state.prompts.map(p=>`<div class="soft stack"><div class="between"><h3>Version ${p.version}</h3>${c.active===p.version?tag('Active','good'):btn('Promote','promote:'+p.version,'arrow-up')}</div><p class="break">${esc(p.content)}</p></div>`).join('')}</div></div>
+ <div class="card section"><h2>Evaluation results</h2>${state.report.length?`<div class="scroll section"><table><thead><tr><th>Version</th><th>Provider</th><th>Correct</th><th>Total latency</th><th>Cost</th><th>Errors</th></tr></thead><tbody>${state.report.map((r,i)=>`<tr data-act="cases:${i}"><td><button class="ghost red">v${r.version}</button></td><td>${r.provider}</td><td>${r.correct} / 16</td><td>${r.ms} ms</td><td>${money(r.cost)}</td><td>${r.errors}</td></tr>`).join('')}</tbody></table></div>`:empty('layers','No completed run','Start an evaluation to compare decisions.')}<p class="small">${state.live?'':'Simulator replies are deterministic and cannot establish real model quality.'}</p></div>`
+}
+function teams(){
+ return `<div class="card stack"><div class="between"><h2>Workspace teams</h2>${btn('New team','new','plus','primary')}</div>${state.teams.map(t=>`<div class="row between wrap">${info(esc(t.config.name),money(t.cost)+' / ₹'+t.config.budget_inr+' · '+t.tokens+' tokens · '+t.config.rpm+' RPM')}${t.id===state.t?tag('Selected','good'):btn('Select','team:'+t.id,'arrow-right')}</div>`).join('')}</div>
+ <div class="grid half"><div class="card stack"><h2>Team key</h2><p>Replace the current bearer key for ${esc(c.name)}. The old key will immediately stop working.</p>${btn('Rotate key','rotate','key-round')}</div><div class="card stack"><h2>Usage limits</h2><p>Budget, tokens, request rate and blocked topics apply only to the selected team.</p>${btn('Configure gateway','settings','settings')}</div></div>`
+}
+function settings(){
+ const field=(name,label)=>`<label>${label}<input type="number" step="any" min="0" name="${name}" required value="${c[name]}"></label>`
+ const group=state.traces.filter(x=>x.kind==='shadow')
+ return `<form id="config" class="card stack"><h2>${esc(c.name)}</h2><div class="grid half" style="margin:0"><label>Routing policy<select name="policy">${['fastest','cheapest','quality'].map(k=>`<option ${k===c.policy?'selected':''}>${k}</option>`).join('')}</select></label>${field('rpm','Requests per minute')}${field('budget_inr','Team budget (₹)')}${field('tokens','Token allowance')}${field('threshold','Cache similarity (0 to 1)')}${field('ttl','Cache lifetime (seconds)')}</div>
+ <label>Blocked topics, comma separated<input name="blocked_topics" value="${esc(c.blocked_topics.join(', '))}" placeholder="e.g. gambling"></label>
+ <label class="check"><input type="checkbox" name="shadow" ${c.shadow?'checked':''}>Mirror eligible playground requests to the second model (extra cost)</label>
+ <label class="check"><input type="checkbox" name="ab" ${c.ab?'checked':''}>Test the second prompt on a stable subset of teams in the incident lab</label>
+ <div>${btn('Save settings','save','check','primary')}</div></form>
+ <div class="card section"><h2>Shadow comparison</h2>${group.map(s=>{const orig=state.traces.find(t=>t.id===s.parent);return `<div class="row">${info('Request '+s.parent.slice(0,8),esc(orig?.provider)+' '+(orig?.ms??'—')+' ms vs '+s.provider+' '+s.ms+' ms · shadow '+money(s.cost))}</div>`}).join('')||'<p class="section">No paired traffic for this team.</p>'}</div>`
+}
+const renderers={overview,incident,play,prompts,teams,settings,traces:()=>`<div class="card"><div class="between wrap"><h2>Request history</h2><div class="line"><select aria-label="Filter traces" id="filter">${['','agent','chat','eval','shadow','fallback','errors'].map(k=>`<option value="${k}" ${filter===k?'selected':''}>${k||'All requests'}</option>`).join('')}</select>${btn('Refresh','refresh','refresh-cw')}</div></div>${table(state.traces.filter(t=>!filter||t.kind===filter||filter==='fallback'&&t.fallback||filter==='errors'&&t.status>=400))}</div>`}
+function draw(){
+ page=Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'overview'
+ document.title=pages[page][0]+' · Tomato'
+ $('#side').innerHTML=`<a href="#overview" class="brand"><strong>tomato</strong><b>AI</b></a><nav>${Object.entries(pages).map(([k,[label,i]],j)=>`${[0,3,5].includes(j)?'<small>'+({0:'Workspace',3:'Monitor',5:'Manage'}[j])+'</small>':''}<a href="#${k}" class="${page===k?'on':''}">${icon(i)}${label}${k==='incident'?'<i></i>':''}</a>`).join('')}</nav>${btn('Developer guide','docs','book-open','ghost muted')}<div class="identity"><span class="avatar">SM</span><div><b>Saurav Mukherjee</b><small>Workspace admin</small></div></div>`
+ $('header').innerHTML=`<div class="line"><button id="menu" class="ghost" data-act="menu" aria-label="Menu">${icon('menu')}</button><span class="desktop">Switchboard</span>${icon('chevron-right')}<label class="selector">${icon('headset')}<span>${esc(c.name)}</span>${icon('chevron-down')}<select aria-label="Team" id="team">${state.teams.map(t=>`<option value="${t.id}" ${t.id===state.t?'selected':''}>${esc(t.config.name)}</option>`).join('')}</select></label></div><div class="line">${tag('<i class="dot"></i>'+(state.live?'Live mode':'Simulator'),state.live?'good':'warn')}<i class="barline desktop"></i><button aria-label="Workspace help" data-act="guide" class="ghost">${icon('circle-help')}</button></div>`
+ $('#main').innerHTML=`<div class="title between"><h1>${pages[page][0]}</h1>${page==='overview'?btn('Playground','play','square-terminal'):page==='incident'?btn('How it works','guide','circle-help','ghost'):''}</div>`+renderers[page]()
+ icons()
+ if(page==='prompts'&&state.progress!==null)setTimeout(()=>{if(page==='prompts'&&!busy)refresh()},1300)
+}
+async function refresh(){
+ state=await api('state');team=state.teams.find(t=>t.id===state.t);c=team.config
+ sample??=!state.traces.length&&!state.live
+ draw()
+}
+function showTrace(t){modal('Trace detail',`<p>Request ${t.id}</p><pre>${esc(JSON.stringify(t,null,2))}</pre>`)}
+async function switchTeam(k){localStorage.setItem('team',k);run=answer=null;sample=false;await refresh()}
+function showKey(r){modal('Copy this key now',`<p>Only the hash is stored. This key grants access to the selected sandbox.</p><pre>${r.api_key}</pre>`)}
+async function act(a){
+ const [k,v]=a.split(':')
+ if(Object.hasOwn(pages,k)){location.hash=k;return}
+ if(k==='close')return $('dialog').close()
+ if(k==='menu')return document.body.classList.toggle('open')
+ if(k==='sample'||k==='actual'){sample=k==='sample';return refresh()}
+ if(k==='requests'||k==='fallback'){metric=k;return draw()}
+ if(k==='trace')return showTrace(traceList[v])
+ if(k==='answer')return showTrace(answer.trace)
+ if(k==='attempts')return modal('Gateway attempts','<pre>'+esc(JSON.stringify(run.steps,null,2))+'</pre>')
+ if(k==='paraphrase')return $('#message').value='How many days does a refund take?'
+ if(k==='hindi')return $('#message').value='मेरा फ़ोन ९८७६५ ४३२१० है। रिफंड चाहिए।'
+ if(k==='guide')return modal('The ₹349 incident',`<div class="timeline">${step('shopping-bag','Choose an order','T-1042 is eligible for one refund. T-1043 has already been refunded.')}${step('route','Choose a failure','Drop the primary after lookup, lose the receipt after payment or run without faults.')}${step('repeat','Retry twice','The mock ledger must stay at ₹349. Reset the scenario for a fresh attempt.')}</div><p>Simulator mode uses scripted provider responses. The gateway rules and local ledger still execute.</p>${btn('Open incident lab','incident','play','primary section')}`)
+ if(k==='docs')return modal('Developer guide',`<p>Generate a sandbox key in Teams & keys. Use the same endpoint for plain text, streaming and tools.</p><pre>curl ${esc(location.origin)}/v1/chat/completions \\
+ -H "Authorization: Bearer $TOMATO_KEY" \\
+ -H "Content-Type: application/json" \\
+ -H "X-Tomato-Chaos: fail-provider=openai" \\
+ -d '{"model":"auto","stream":true,"messages":[{"role":"user","content":"Hi"}]}'</pre><p>Read-only MCP endpoint · /mcp<br>Use the current sandbox cookie for team reports.</p>`)
+ if(k==='new')return modal('Create team','<label>Team name<input id="name" maxlength="42" placeholder="Order management"></label>'+btn('Create team','create','plus','primary section'))
+ if(k==='create'){
+ if(!$('#name').value.trim())throw Error('Enter a team name')
+ const r=await api('team',{name:$('#name').value});await switchTeam(r.id);return showKey(r)
+ }
+ if(k==='rotate')return modal('Replace the existing key?',btn('Revoke and replace','confirm','key-round','primary'))
+ if(k==='confirm')return showKey(await api('rotate',{}))
+ if(k==='team')return switchTeam(v)
+ if(k==='cases')return modal('Case results',state.report[v].cases.map(c=>`<div class="row between">${info(c.id,'Expected '+esc(c.expected))}${tag(esc(c.prediction||'error'),c.ok?'good':'bad')}</div>`).join(''))
+ if(k==='save'){
+ const form=$('#config')
+ if(!form.reportValidity())return
+ const data=Object.fromEntries(new FormData(form))
+ for(const n of ['tokens','budget_inr','rpm','ttl','threshold'])data[n]=Number(data[n])
+ data.blocked_topics=data.blocked_topics.split(',').map(x=>x.trim()).filter(Boolean)
+ data.shadow=!!data.shadow;data.ab=!!data.ab
+ await api('settings',data);toast('Gateway settings saved')
+ }
+ if(k==='send'){
+ const msg=$('#message').value
+ answer={...await api('play',{message:msg,provider:$('#model').value,chaos:$('#chaos').value}),msg};sample=false
+ }
+ if(k==='promote'){await api('settings',{active:Number(v)});toast('Prompt version '+v+' is active')}
+ if(k==='eval')await api('eval',{})
+ if(k==='reset'){await api('reset',{});run=null;toast('Order reset. Previous traces are preserved.')}
+ if(k==='execute'||k==='retry'){
+ const opts={primary:$('#primary').value,fault:$('#fault').value,order:$('#order').value}
+ const rows=await Promise.all(Array.from({length:k==='retry'?2:1},()=>api('incident',opts)))
+ run={...opts,...rows[0],retried:k==='retry',steps:rows.flatMap(r=>r.steps)}
+ sample=false
+ }
+ await refresh()
+}
+document.addEventListener('click',async e=>{
+ if(e.target.closest('nav a,.brand,#overlay'))document.body.classList.remove('open')
+ const el=e.target.closest('[data-act]');if(!el||busy)return
+ e.preventDefault();busy=true
+ if(Object.hasOwn(pages,el.dataset.act))$('dialog').close()
+ const orig=el.innerHTML
+ if(['execute','retry','send','eval'].includes(el.dataset.act)){el.disabled=true;el.innerHTML='Working…'}
+ try{await act(el.dataset.act)}catch(e){toast(e.message)}finally{busy=false;if(el.isConnected&&el.disabled){el.disabled=false;el.innerHTML=orig}}
+})
+document.addEventListener('change',e=>{
+ const t=e.target
+ if(t.id==='team')switchTeam(t.value)
+ if(t.id==='filter'){filter=t.value;draw()}
+ if(t.id==='order')$('#oid').textContent=t.value
+})
+window.onhashchange=()=>{document.body.classList.remove('open');window.scrollTo(0,0);refresh()}
+refresh().catch(e=>toast(e.message))
