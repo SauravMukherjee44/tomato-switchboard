@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 process.env.MODE = 'live'
+process.env.GROQ_MODEL = 'openai/gpt-oss-120b'
+process.env.GROQ_RESERVE_ENABLED = 'true'
 process.env.DB_PATH = ':memory:'
 process.env.GROQ_API_KEY = 'dummy'
 process.env.GEMINI_API_KEY = 'dummy'
@@ -136,4 +138,49 @@ test('provider tool replies end with the OpenAI tool finish reason in JSON and S
     (await send('gemini', request)).choices[0].finish_reason,
     'tool_calls',
   )
+})
+
+test('a Groq 429 reuses the one retry with the reserve model and its own tariff', async (ctx) => {
+  const { price } = await import('../lib/providers.js')
+  Object.assign(health.groq, { failures: 0, until: 0, probing: false })
+  const seen = []
+  ctx.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const { model } = JSON.parse(body)
+    seen.push(model)
+    if (model === 'openai/gpt-oss-120b')
+      return new Response('', { status: 429 })
+    return Response.json({
+      model,
+      choices: [
+        {
+          message: { role: 'assistant', content: 'OK' },
+          finish_reason: 'stop',
+        },
+      ],
+      usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 },
+    })
+  })
+  const { trace } = await gateway(t, request)
+  assert.deepEqual(seen, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'])
+  assert.equal(trace.attempts[0].reason, 'upstream 429')
+  assert.equal(trace.model, seen[1])
+  assert.equal(trace.cost, price('groq', 11, 3, seen[1]))
+  assert.equal(trace.tokens, 14)
+  assert.equal(trace.reserveAttempt, true)
+})
+test('pinned evaluation never switches Groq models, and a zero budget never contacts a provider', async (ctx) => {
+  Object.assign(health.groq, { failures: 0, until: 0, probing: false })
+  const seen = []
+  ctx.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    seen.push(JSON.parse(body).model)
+    return new Response('', { status: 429 })
+  })
+  await assert.rejects(
+    gateway(t, request, { kind: 'eval', pin: 'groq' }),
+    /no_healthy_provider/,
+  )
+  assert.deepEqual(seen, ['openai/gpt-oss-120b', 'openai/gpt-oss-120b'])
+  const limited = createTeam('unit', { budget_inr: 0 })
+  await assert.rejects(gateway(limited.id, request), /budget_exhausted/)
+  assert.equal(seen.length, 2)
 })

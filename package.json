@@ -9,7 +9,8 @@
     "benchmark": "node tests/benchmark.js",
     "warm": "node lib/warm.js",
     "pretest": "npm run warm",
-    "check:providers": "node tests/check-providers.js"
+    "check:providers": "node tests/check-providers.js",
+    "verify:deployment": "node tests/verify-deployment.js"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",

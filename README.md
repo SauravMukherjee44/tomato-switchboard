@@ -20,7 +20,7 @@ Use synthetic inputs. Support messages go through gateway redaction. **Voice is 
 
 ## Run locally
 
-Use Node 22.12+ and npm. The local checks used macOS ARM64 and Node 20.9 with engine warnings from transitive dependencies. Prefer Node 22. The first warm-up downloads a quantized MiniLM encoder into data/models. SQLite and the encoder cache stay outside source control.
+Use Node 22.12+ and npm. A fresh clone was tested with Node 22.23.5 on macOS ARM64 using the previously downloaded encoder files. The first warm-up downloads a quantized MiniLM encoder into data/models. SQLite and the encoder cache stay outside source control.
 
 ```sh
 npm ci
@@ -39,6 +39,12 @@ The competition requires an OpenAI-compatible **interface** and two independent 
 Provider references · [Gemini](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) · [Groq](https://console.groq.com/docs/model/openai/gpt-oss-120b) · [Groq console](https://console.groq.com/keys)
 
 The default MODE=simulation uses scripted replies with estimated usage. Sample day is an illustrative dataset. My traffic shows the selected team's recorded operations. For live testing, set GROQ_API_KEY and GEMINI_API_KEY privately, verify model availability, prices, quotas and USD_INR, set MODE=live and restart. Both keys are required for live mode. MAX_DAILY_INR is a local admission limit, scoped to one workspace on the hosted demo. Estimates cover gateway text requests and exclude embedding and voice usage. Enforce provider-side spending limits separately. Live incident comparisons and evals issue multiple paid requests. Never commit the .env file. Groq and Gemini both passed live chat, streamed tool and usage checks. On 27 December 2026, each provider took over successfully after an injected primary failure in a local live-mode test. The example configuration starts in simulation. Set DB_PATH=data/tomato-live.sqlite when changing to live mode to isolate real traffic.
+
+### Provider quota and fallback
+
+The hosted release uses Gemini and Groq. On an upstream 429 from GPT-OSS 120B before streaming begins, the gateway can use its existing retry for [GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) on Groq. It records both attempt models and charges the configured rate for the model that answered. Set `GROQ_RESERVE_ENABLED=false` to disable this path. A failed Groq route can still fall back to Gemini. An injected Groq outage skips Groq entirely. Pinned evaluation and shadow requests never change models.
+
+A full matrix sends 32 requests per provider before retries. Check [Groq limits](https://console.groq.com/docs/rate-limits) and [Gemini limits](https://ai.google.dev/gemini-api/docs/rate-limits) before repeating it. Models can share account restrictions. The reserve path cannot guarantee capacity. Neither a local budget denial nor a blocked topic triggers a model call.
 
 ## Contract
 
@@ -70,9 +76,16 @@ Supported provider IDs are groq and gemini. Unknown model identifiers go through
 | M8 · Reference agent | Two forced model tool calls, verified order facts, mock payment ledger and duplicate protection | Same gateway module with workspace team identity. No real bank or delivery integration. |
 | Extras | Team settings, shadow traces, team A/B assignment, scoped MCP tool, two-way voice, incident poster generator | Shadow completion delays hosted persistence. A/B assignment applies to the reference agent. |
 
-**Automated checks.** 17 local tests passed including streamed incident events, support without payments, provider handoff, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
+**Automated checks.** 19 local tests passed including streamed incident events, support without payments, provider handoff, rate-limit recovery, pinned evaluation models, tool completion metadata, concurrent retries and mock adapter failures. Tests use a simulator or stubbed outbound HTTP. Use `npm test` to repeat them.
 
-**Deployed checks.** Browser and API checks exercised both outage directions with completed SSE, rejected topics, zero budget, a paraphrased FAQ hit, streamed logs, one mock payment after retries, support messages and Gemini Live. Chrome supplied a prerecorded question to its test microphone. Gemini identified the fallback provider by voice. The physical microphone was not part of that test.
+**Repeat the deployment checks.** Run this against your own local instance or hosted copy with evaluation hooks enabled. It creates fresh sandboxes and rotates a disposable test key. The optional inference flag makes two potentially billable requests, one through each failure direction.
+
+```sh
+npm run verify:deployment -- http://127.0.0.1:4317
+npm run verify:deployment -- http://127.0.0.1:4317 --inference
+```
+
+**Deployed checks.** Browser and API checks exercised key rotation, per-key RPM, token limits, both outage directions with completed SSE, rejected topics, zero budget, a paraphrased FAQ hit, streamed logs, one mock payment after retries, support messages and Gemini Live. Chrome supplied a prerecorded question to its test microphone. Gemini identified the fallback provider by voice. The physical microphone was not part of that test.
 
 **First live evaluation, 27 December 2026.** The hosted worker returned all 64 case records. Gemini scored 12/16 on v1 and 13/16 on v2, with no service errors. Groq running GPT-OSS 20B scored 4/16 and 1/16, with 6 and 10 HTTP 503 failures respectively. Those cells cannot establish comparative model quality. To reduce bursts, the release spaces Groq calls by 5.7 seconds and Gemini calls by 6.1 seconds in addition to inference time. Recheck provider quota before running this workload. A quota failure is counted as an error and never substituted with a simulated answer.
 
